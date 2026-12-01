@@ -88,3 +88,24 @@ describe("dashboard Approve button (works in live mode)", () => {
     expect((await w.sql.query<any>("select 1 from outbox where kind='caterer'")).length).toBe(1);
   });
 });
+
+describe("manual close (event cancelled or plans changed)", () => {
+  it("reads replies already received, closes like the normal close, sends ONE Final headcount, stops timers, and cannot run twice", async () => {
+    const { closeWindowNow } = await import("../src/lib/engine/host");
+    const w = await setup({ guests: [G(1, "Yes"), G(2), G(3)], event: ev(10), replies: { yes: P({ attendance: "coming", plus_ones: 0 }) } });
+    // a reply is sitting unprocessed in the inbox when the host closes
+    const { storeInbound } = await import("../src/lib/engine/replies");
+    await storeInbound(w.sql, { from: "g2@x.com", subject: "Re: [EV-01] You are invited", body: "yes", receivedAt: new Date(w.t0.getTime() + 1000) });
+    const r = await closeWindowNow({ sql: w.sql, reader: w.reader, now: w.t0 }, w.eventPk);
+    expect(r.ok).toBe(true);
+    expect((await w.sql.query<any>("select status from events"))[0].status).toBe("closed");
+    expect((await w.sql.query<any>("select seat_status from guests where guest_id='G002'"))[0].seat_status).toBe("ATTENDING"); // the waiting reply was counted
+    const finals = await w.sql.query<any>("select body from outbox where kind='final_headcount'"); expect(finals).toHaveLength(1); expect(finals[0].body).toMatch(/G002 \| ATTENDING \| 1/);
+    expect((await w.sql.query<any>("select 1 from outbox where kind='escalation'")).length).toBe(1); // silent VIP G001 is escalated, not counted
+    expect((await w.sql.query<any>("select 1 from scheduled_actions where not done")).length).toBe(0);
+    expect((await w.sql.query<any>("select 1 from audit_log where type='manual_close'")).length).toBe(1);
+    expect((await w.sql.query<any>("select 1 from outbox where kind='caterer'")).length).toBe(0); // still needs the host's approval
+    expect((await closeWindowNow({ sql: w.sql, reader: w.reader, now: w.t0 }, w.eventPk)).ok).toBe(false);
+    expect((await w.sql.query<any>("select 1 from outbox where kind='final_headcount'")).length).toBe(1);
+  });
+});

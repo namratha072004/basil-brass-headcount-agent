@@ -58,3 +58,22 @@ export async function decideVipExtra(sql: Sql, ev: any, guestPk: string, choice:
   await applyAllocation(sql, ev, false);
   return { ok: true, message: choice === "allow" ? `Allowed ${allow} extra guest${allow > 1 ? "s" : ""} for ${g.guest_id}. The headcount now includes them.` : `Kept ${g.guest_id} at VIP + one plus-one. Please contact the guest yourself.` };
 }
+
+/**
+ * Manual close (owner request: event cancelled, or the host changes plans). NOT in the case; added and logged.
+ * Reads every reply already received first (nobody who answered is lost), then closes exactly like the normal close:
+ * seats released (D3), escalations, ONE Final headcount to the host. The caterer still needs the host's approval.
+ */
+export async function closeWindowNow(deps: { sql: Sql; reader: Reader; now: Date; live?: () => Promise<any> }, eventPk: string): Promise<{ ok: boolean; message: string }> {
+  const { tickEvent } = await import("./tick"); const { closeEvent } = await import("./close"); const { flushOutbox } = await import("./outbox"); const { dryRunAdapter } = await import("../email/adapter");
+  const { sql } = deps;
+  const [ev] = await sql.query<any>("select * from events where id = $1", [eventPk]);
+  if (!ev) return { ok: false, message: "Unknown event." };
+  if (ev.status !== "running") return { ok: false, message: "The window is already closed." };
+  await tickEvent(deps as any, eventPk); // process the replies already received (and any reminder that is due)
+  await audit(sql, eventPk, "warn", "manual_close", "Host closed the RSVP window early.");
+  await sql.query("update events set closes_at = $2 where id = $1", [eventPk, effectiveNow(deps.now, ev.clock_offset_seconds)]);
+  const closed = await closeEvent(sql, eventPk, deps.now);
+  await flushOutbox(sql, { dry_run: dryRunAdapter, live: deps.live }, 200);
+  return closed ? { ok: true, message: "The window is closed. The Final headcount was sent to you; the caterer gets nothing until you approve." } : { ok: false, message: "The window was already closing. Nothing changed." };
+}

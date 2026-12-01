@@ -3,6 +3,9 @@ All notable changes to this project are recorded here, newest first. Format: Kee
 
 ## [Unreleased]
 
+### Added (owner request after the gap audit)
+- Manual "Close the window now" (Settings > Close early or cancel), with a confirmation tick. Reads replies already received, then closes like the normal close (seats released, escalations, ONE Final headcount); the caterer still needs approval. Works in demo and live. Outside the case, logged as an addition (audit A2 reversed). "Cancel this event" moved next to it with an explanation. Tests: tests/hostcall.test.ts, Playwright S9. Revert: git revert.
+
 ### Changed (Prompt 3 gap audit, Pass 1; see docs/GAP_AUDIT.md)
 - P0.1 Demo is the default (form and `POST /api/events`). Live needs `live=on`, the server switch and `confirm_live=<exact email count>`; refusal (HTTP 409) and the upload form state the count and the first three addresses. DEMO/LIVE badge on every screen. `liveGuard.ts`, `HeaderMode.tsx`. Production `EMAIL_MODE=live` now only means "live is allowed". Revert: git revert.
 - P0.2 Test that demo mode makes zero network or live-adapter calls across a full event incl. approval (tests/safety.test.ts). P0.3 secrets scan: 0 hits in history, tree, bundle.

@@ -8,7 +8,7 @@ Pass 1 (this commit): P0.1 to P0.4, P1.1 to P1.7 and the upload-page text. Pass 
 |---|---|---|---|
 | P0 Safety (5) | 5 | 0 | 0 |
 | P1 Case correctness (9) | 7 | 1 | 1 |
-| P2 Dashboard (10) | 3 | 4 | 3 |
+| P2 Dashboard (10) | 5 | 3 | 2 |
 | P3 Build requirements (8) | 3 | 4 | 1 |
 | P4 Honesty (2) | 2 | 0 | 0 |
 
@@ -39,7 +39,7 @@ Before Pass 1 the code was: live default in production (Vercel `EMAIL_MODE=live`
 ## P2 Dashboard (Pass 2, not fixed yet)
 | ID | Status | Evidence / gap |
 |---|---|---|
-| P2.1 App shell, first screen is the upload | **Weak** | Events list page, badge, "New event" exist. The first screen is a greeting page with the upload one scroll away, because you asked for that earlier. Prompt 3 says upload first. **Conflict logged; kept your greeting page. Tell me if you want the upload on the first screen.** |
+| P2.1 App shell, first screen is the upload | **Present (owner decision)** | Events list page, badge, "New event" exist. The first screen is a greeting page with the upload one scroll away, because you asked for that earlier. Prompt 3 says upload first. **Owner decision: keep the greeting page first, upload one scroll away.** |
 | P2.2 Three visible steps | **Weak** | exact row errors and "Nothing was sent" exist (Playwright S1); no three-step indicator |
 | P2.3 Event board | **Present** | Playwright S2: timeline with countdown from the file's gap and window, seat tiles, funnel, guest table, host alerts, activity |
 | P2.4 Latest replies with "Understood as" + host Fix | **Missing** | the guest page shows the reply and what was understood; there is no Fix action |
@@ -47,7 +47,7 @@ Before Pass 1 the code was: live default in production (Vercel `EMAIL_MODE=live`
 | P2.6 Simulator and Tick-now | **Present** | Playwright S5 |
 | P2.7 Report page | **Weak** | headcount, tiles, dietary counts, guest table, CSV export and the final list exist; no separate report page, no copy of the exact email |
 | P2.8 Guest drawer | **Weak** | a guest page with the full timeline, not a drawer |
-| P2.9 Manual close window (optional) | **Missing** | not built; optional and outside the case |
+| P2.9 Manual close window | **Present** | built at the owner's request, for real events too (cancellation, plan changes), with a confirmation tick: `closeWindowNow` in `src/lib/engine/host.ts`; `tests/hostcall.test.ts` (reads waiting replies, one Final headcount, escalation, timers stopped, audit row, cannot run twice, caterer still needs approval); Playwright S9. Logged as an addition outside the case. |
 | P2.10 States, desktop and phone, axe | **Weak** | axe: zero serious on 8 screens at both widths (Playwright); several states (all waitlisted, reply after close) have engine tests but no designed screen check |
 
 ## P3 Build requirements (Pass 2)
@@ -60,7 +60,7 @@ Before Pass 1 the code was: live default in production (Vercel `EMAIL_MODE=live`
 | P3.5 Cost module | **Weak** | `llm_calls`, kill switch and `/admin/cost` exist (page is unlinked from the header on your request); `docs/COST.md` is not filled from real runs |
 | P3.6 ADRs | **Weak** | 0001 to 0008 exist; 0009 (this pass) covers demo default, live confirmation, one-event flag. Missing: reply matching by thread, caterer override |
 | P3.7 Rent/own, build/buy, data deletion | **Missing** | not verified in `docs/ARCHITECTURE.md`; no 30-day deletion job |
-| P3.8 GitHub sync | **Present** | local = remote, CI green. The repo is **public**, because you asked for that earlier; Prompt 3 says private until you open it. Your call. |
+| P3.8 GitHub sync | **Present** | local = remote, CI green. **Owner decision: the repo stays public.** |
 
 ## P4 Honesty
 P4.1: every "Present" above names the test or command run in this session. P4.2: see "needs the owner" in the final report.

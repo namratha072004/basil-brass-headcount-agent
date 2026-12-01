@@ -112,3 +112,5 @@ CHANGELOG.md, docs/decisions/, docs/GUARDRAILS.md, docs/DEPLOYMENT.md, docs/RUNB
 - Decisions taken (defaults, logged in ADR 0009): A1 one event per file, flag `ALLOW_MULTI_EVENT_FILE` default false (reverses the earlier multi-event change on the owner's own Prompt 3); A2 manual close-window button not built; A3 live confirmation applies to API callers too; A4 host Fix on a reply not built yet (Pass 2).
 - Conflicts logged: Prompt 3 P2.1 wants the upload as the first screen, the owner earlier asked for a greeting page first (kept, upload one scroll away). Prompt 3 P3.8 wants the repo private, the owner earlier made it public (unchanged).
 - Next (Pass 2): P1.8 reply matching by thread, P2.2 three-step indicator, P2.4 reply Fix, P2.5 mailbox filter tabs, P2.7 report page, P3.2 guardrails re-run, P3.4 reader evals with a second provider, P3.5 COST.md from real runs, P3.7 deletion job.
+
+- Owner decisions (after the audit): several events = several uploads (one file per event); manual close built (A2 reversed); greeting page first; repository stays public.

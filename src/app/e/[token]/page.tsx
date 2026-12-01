@@ -18,7 +18,7 @@ import GuestTable, { type GuestRow } from "@/components/GuestTable";
 import CopyButton from "@/components/CopyButton";
 import SimulateForm from "@/components/SimulateForm";
 import AutoRefresh from "@/components/AutoRefresh";
-import { actualAction, holdAction, resolveEscalationAction, resolveReviewAction, settingsAction, simulateAction, startApprovalAction, stopAction, tickAction, vipExtraAction } from "./actions";
+import { actualAction, closeNowAction, holdAction, resolveEscalationAction, resolveReviewAction, settingsAction, simulateAction, startApprovalAction, stopAction, tickAction, vipExtraAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 const linkify = (t: string) => t.split(/(https?:\/\/\S+)/).map((p, i) => (/^https?:\/\//.test(p) ? <a key={i} href={p}>{p}</a> : p));
@@ -112,6 +112,8 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
 
         <div className="content">
       {tab === "guests" && (<>
+        {saved && <div className="banner ok" role="status"><b>Done.</b><span>{saved}</span></div>}
+        {err && <div className="banner bad" role="alert"><b>Not done.</b><span>{err}</span></div>}
         <section className="card" aria-labelledby="h-head" style={{ marginTop: 0 }}>
           <h2 id="h-head">Headcount</h2>
           <div style={{ display: "flex", gap: 28, flexWrap: "wrap", alignItems: "flex-end" }}>
@@ -135,6 +137,7 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
               <button name="advance" value="next" className="sec">Jump to next timer</button>
               <span className="small mute">Test mode. Not part of the case.{dry && ev.clock_offset_seconds ? ` Virtual clock +${Math.round(ev.clock_offset_seconds / 60)} min.` : ""}</span>
             </form>)}
+          {running && <p className="small mute" style={{ marginBottom: 0 }}>Need to close early, change the rules or cancel? Open <a href={withTab("settings")}>Settings</a>.</p>}
         </section>
 
         <div className="grid2">
@@ -246,10 +249,23 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
           <div className="card"><h3>Fixed by the case</h3>
             <p className="help" style={{ margin: 0 }}>At most 2 reminders per guest. One clarifying email. Two seats reserved for every VIP. Never an email to a guest who declined or opted out. The caterer gets one email, with the total only, after you approve. The host email comes only from your file.</p>
           </div>
+          {running && (
+            <div className="card"><h3>Close early or cancel</h3>
+              <p className="small mute" style={{ marginTop: 0 }}>Not part of the case: added for real life, when an event is cancelled or the host changes plans.</p>
+              <details><summary><b>Close the window now</b></summary>
+                <p>This closes the RSVP window immediately. Replies already received are counted, reminders stop, guests who have not replied count as not attending, unused VIP seats are released, and the Final headcount goes to you now. The caterer still gets nothing until you approve.</p>
+                <form action={closeNowAction} className="tools"><input type="hidden" name="token" value={token} />
+                  <label style={{ fontWeight: 400 }}><input type="checkbox" name="confirm" value="yes" required data-testid="close-confirm" /> I understand and want to close the window now.</label>
+                  <button className="bad" data-testid="close-now">Close the window now</button></form>
+              </details>
+              <details style={{ marginTop: 8 }}><summary><b>Cancel this event</b></summary>
+                <p>Stops the event: timers are cancelled and any email still waiting is not sent. Nothing is sent to guests or the caterer about the cancellation, so tell them yourself.</p>
+                <form action={stopAction}><input type="hidden" name="token" value={token} /><button className="bad">Cancel this event</button></form>
+              </details>
+            </div>)}
           <section className="card flat"><h3>After the event</h3>
             <form action={actualAction} className="tools"><input type="hidden" name="token" value={token} /><label htmlFor="actual" style={{ margin: 0 }}>People who actually came (optional)</label><input id="actual" name="actual" defaultValue={ev.actual_attendance ?? ""} inputMode="numeric" style={{ maxWidth: 110 }} /><button className="sec">Save</button></form>
             {ev.actual_attendance != null && <p>Reported total {d.tally.total} vs actual {ev.actual_attendance}: difference {d.tally.total - ev.actual_attendance}.</p>}
-            {running && <form action={stopAction}><input type="hidden" name="token" value={token} /><button className="bad">Stop this event (cancels timers, no email sent about it)</button></form>}
           </section>
           <div className="card"><h3>Activity log (latest 60)</h3><div className="tablewrap" tabIndex={0} role="region" aria-label="Table, scrollable"><table><tbody>{d.audit.map((a: any) => <tr key={a.id}><td className="small num">{fmt(a.at)}</td><td><span className={`chip ${a.level === "error" ? "danger" : a.level === "warn" ? "warning" : "neutral"}`}>{a.level}</span></td><td>{a.type}</td><td>{a.message}</td></tr>)}</tbody></table></div></div>
         </section>

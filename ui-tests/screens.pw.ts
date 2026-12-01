@@ -108,4 +108,19 @@ test.describe.serial("screens", () => {
     await page.goto("/design"); await shot(page, "design", info.project.name); await axe(page, "design");
     await page.goto("/events"); await expect(page.getByRole("heading", { name: "Your events" })).toBeVisible(); await shot(page, "S1-events", info.project.name); await axe(page, "S1-events");
   });
+  test("S9 close the window now by hand (confirmation required)", async ({ page }, info) => {
+    await page.goto("/"); await page.getByLabel(/Demo mode/).check();
+    await page.getByTestId("event-file").setInputFiles(path.join(SAMPLES, "valid_03_other_timing_gap20_window60_with_caterer_email.xlsx"));
+    await page.getByTestId("upload-submit").click(); await page.waitForURL(/\/e\//);
+    const url = new URL(page.url()).pathname;
+    await page.goto(`${url}?tab=settings`);
+    await page.getByText("Close the window now").first().click(); // opens the explanation
+    await expect(page.getByText(/This closes the RSVP window immediately/)).toBeVisible();
+    await shot(page, "S9-close-now", info.project.name); await axe(page, "S9-close-now");
+    await page.getByTestId("close-now").click(); // without the tick the browser refuses (required checkbox)
+    await expect(page).toHaveURL(/tab=settings/);
+    await page.getByTestId("close-confirm").check(); await page.getByTestId("close-now").click();
+    await expect(page.getByText(/The window is closed\. The Final headcount was sent to you/)).toBeVisible();
+    await expect(page.getByText("Awaiting approval").first()).toBeVisible();
+  });
 });

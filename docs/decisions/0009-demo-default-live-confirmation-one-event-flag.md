@@ -7,3 +7,8 @@ Status: accepted (Prompt 3 gap audit).
 - **One event per file (A1).** The case says the Event sheet has one row. More rows are rejected unless `ALLOW_MULTI_EVENT_FILE=true`, in which case each row is a fully isolated event and the Guests sheet needs an `event_id` column.
 - **Why.** A wrong default can email real people; the case is explicit about one event; both are one-line switches if the owner decides otherwise.
 - **Revert.** Remove the `live` check in the route; set the env flag.
+
+## Owner decisions after the audit
+- **Several events** means several uploads, one file per event; each upload is a new, independent event (already how it works). Several events inside one file stay off.
+- **A2 reversed: manual close is built**, for real events as well as demo, with a confirmation, because events get cancelled and hosts change plans. Outside the case; logged.
+- Greeting page stays first; the repository stays public.
