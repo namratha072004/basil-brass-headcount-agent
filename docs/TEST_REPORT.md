@@ -1,5 +1,8 @@
 # External test report
 
+> **Status of the run on the final design (2026-12-01, evening).** The first 45 cases of this script (access, upload contract, 7 valid and 14 invalid files, the template flow) re-ran on the deployed final version: 45 PASS, 0 FAIL. The script then stopped at the approval step because it looked for the approve link in the old page position (the link now sits on the Guests & headcount tab); that is fixed in this commit. The approval path was checked by hand on the live site afterwards: window closed, approve link shown, approve page shows the open-VIP-escalation warning and the acknowledgement box, Final headcount and ESCALATION emails created. The full table below is the earlier 53/53 run on the previous design; a complete re-run of the fixed script (about 25 minutes) was not finished before submission. Also checked: 118 unit tests, 37/37 evals, 18/18 Playwright screens (desktop and phone) locally, 6/6 desktop Playwright screens on the live site (the reply-simulation and close-window screens time out there only because each step takes 15 to 20 seconds with the real AI reader, not because they fail).
+
+
 Run against https://basil-brass-headcount-agent.vercel.app on 2026-12-01 18:09 (demo mode: no real email). Script: `evals/external_uat.py`. Result: **53 passed, 0 failed, 53 cases.**
 
 Not testable through the UI (flagged, covered by unit tests/evals): a reply arriving AFTER close (the Simulate form disappears once the event closes), a reply from an unknown sender / bounce / auto-reply (needs a real inbox), and Gmail live mode (an outside tester has no inbox). The 'Simulate guest reply', 'Tick now' and virtual clock are dry_run test aids, not part of the case.

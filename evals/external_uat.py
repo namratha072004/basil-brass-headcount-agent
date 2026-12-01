@@ -66,7 +66,7 @@ def finals(path):
     f = [m for m in mailbox(path) if m["kind"] == "final_headcount"]; return f[0] if f else None
 def lines(m): return [l for l in m["body"].split("\n") if re.match(r"G\d+ \|", l)]
 def approve_link(path):
-    s, h, _ = req(B + path + "?tab=mailbox"); m = re.search(r'href="(https?://[^"]+/approve\?t=[^"]+)"', clean(h)); return m.group(1).replace("&amp;", "&") if m else None
+    s, h, _ = req(B + path); m = re.search(r'href="(https?://[^"]+/approve\?t=[^"]+)"', clean(h)); return m.group(1).replace("&amp;", "&") if m else None
 
 R = []  # (id, case, input, expected, actual, verdict, evidence)
 def rec(i, case, inp, exp, act_, ok, ev, flag=False):
