@@ -94,6 +94,7 @@ GitHub (account: namratha072004, `gh auth login` done); Neon project (DATABASE_U
 6. Live email only: create the Gmail OAuth client and refresh token, set EMAIL_MODE=live.
 
 ## Session handoff
+- Latest (2026-12-01 night): Host alerts are action cards with Open/Handled states; sidebar is a flow; timeline redesign live. 169 unit tests, 26 screen tests pass locally. Owner will re-run the live email test themselves. Never send real email from here.
 Last updated by: Claude Code (Sonnet 5.5), owner's MacBook, 2026-12-01
 In progress (half-finished): nothing.
 Next step: owner adds GEMINI_API_KEY (and optionally ANTHROPIC_API_KEY) in Vercel, then run `npm run evals:llm` (NOT yet written/run: reader-cases + maker-checker still to do), then record the demo video. (dashboard + approval + routes), stage 6 (evals, CI, deploy).

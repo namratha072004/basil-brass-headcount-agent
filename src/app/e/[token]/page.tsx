@@ -92,7 +92,7 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
     ...d.inbound.map((x: any) => ({ at: new Date(x.received_at), text: <>Reply received{x.guest_id ? ` from ${x.guest_id}` : ""} <span className="mute">({x.outcome ?? x.kind})</span></> })),
   ].sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, 14);
 
-  const Side = (t: string, ico: string, label: string, count = 0) => <a href={withTab(t)} aria-current={tab === t ? "page" : undefined}><i className="ico" aria-hidden="true">{ico}</i>{label}{count > 0 && <span className="count" aria-label={`${count} open`}>{count}</span>}</a>;
+  const Side = (t: string, ico: string, label: string, count = 0) => <li><a href={withTab(t)} aria-current={tab === t ? "page" : undefined}><i className="ico" aria-hidden="true">{ico}</i><span>{label}</span>{count > 0 && <span className="count" aria-label={`${count} open`}>{count}</span>}</a></li>;
   const finalText = d.tally.lines.join("\n");
   const attending = d.rows.filter((g: any) => g.seat_status === "ATTENDING");
   const vipConfirmed = attending.filter((g: any) => g.vip); const guestConfirmed = attending.filter((g: any) => !g.vip);
@@ -117,12 +117,14 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
 
       <div className="shell">
         <nav className="side" aria-label="Event sections">
-          {Side("guests", "◉", "Guests & headcount")}
-          {Side("alerts", "!", "Host alerts", alertCount)}
-          {Side("emails", "✉", "Emails")}
-          {Side("settings", "⚙", "Settings")}
-          <p className="sub">{running ? "Window open" : statusText}</p>
-          <p className="sub" style={{ paddingTop: 0 }}><a href={`/e/${token}/report`} data-testid="report-link">Report page</a> · <a href="/">New event</a></p>
+          <ol className="flow">
+            {Side("guests", "1", "Guests & headcount")}
+            {Side("alerts", "2", "Host alerts", alertCount)}
+            {Side("emails", "3", "Emails")}
+            {Side("settings", "4", "Settings")}
+          </ol>
+          <p className="sidestate"><span className={`dot ${running ? "live" : ""}`} aria-hidden="true" />{running ? "Window open" : statusText}</p>
+          <p className="sidelinks"><a href={`/e/${token}/report`} data-testid="report-link">Report page</a><a href="/">New event</a></p>
         </nav>
 
         <div className="content">
@@ -201,45 +203,68 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
         </section>
       </>)}
 
-      {tab === "alerts" && (
+      {tab === "alerts" && (() => {
+        type A = { key: string; open: boolean; at: Date; node: React.ReactNode };
+        const head = (kind: string, tone: string, icon: string, who: string | null, at: any, open: boolean, doneLabel = "Handled") => (
+          <div className="ahead"><span className={`chip ${tone}`}><i aria-hidden="true">{icon}</i>{kind}</span>{who && <b>{who}</b>}<span className="small mute">{fmt(at)}</span>
+            <span className={`chip ${open ? "warning" : "success"} astate`}>{open ? <><i aria-hidden="true">●</i>Open: needs you</> : <><i aria-hidden="true">✓</i>{doneLabel}</>}</span></div>);
+        const todo = (text: string) => <p className="atodo"><b>What you can do:</b> {text}</p>;
+        const alerts: A[] = [];
+        for (const e of d.escalations) { const mail = d.mailbox.find((x: any) => x.kind === "escalation" && x.subject.includes(`[${e.guest_id}]`)); const open = !e.resolved_at;
+          alerts.push({ key: `esc-${e.id}`, open, at: new Date(e.opened_at), node: (
+            <article className="card alert" data-testid="alert-card">{head("VIP did not reply", "danger", "!", e.guest_id, e.opened_at, open)}
+              <p><b>What happened:</b> this VIP gave no clear answer before the window closed. They are <b>not counted</b> and their reserved seats went to the waitlist.</p>
+              {open ? <>{todo("contact them yourself if you still want to keep a seat, then mark this as handled.")}
+                <form action={resolveEscalationAction} className="tools"><input type="hidden" name="token" value={token} /><input type="hidden" name="guest" value={e.guest_pk} /><label className="sr-only" htmlFor={`en-${e.id}`}>What you did</label><input id={`en-${e.id}`} name="note" placeholder="What you did, e.g. called them (optional)" /><button data-testid="handle-alert">Mark as handled</button></form></>
+                : <p className="small mute">Handled{e.note ? `: ${e.note}` : "."}</p>}
+              {mail && <details><summary>The email that went with it ({mail.status})</summary><b>{mail.subject}</b><MaskedText text={mail.body} /></details>}
+            </article>) }); }
+        for (const g of extraCards) { const asked = Math.max(0, g.plus_ones - 1); const open = !g.host_extra_decided; const mail = d.mailbox.find((x: any) => x.kind === "host_decision" && x.subject.includes(`[${g.guest_id}]`));
+          alerts.push({ key: `extra-${g.id}`, open, at: (d.lastIn.get(g.id) as Date | undefined) ?? new Date(ev.started_at), node: (
+            <article className="card alert" data-testid="alert-card">{head("VIP wants to bring more guests", "warning", "⚑", `${g.guest_id} · ${g.name}`, (d.lastIn.get(g.id) as Date | undefined) ?? ev.started_at, open, "Decided")}
+              <p><b>What happened:</b> this VIP asked to bring <b>{asked} more guest{asked === 1 ? "" : "s"}</b> than the one plus-one allowed. They are seated with one plus-one for now. The extra guest{asked === 1 ? " is" : "s are"} <b>{g.host_extra_allowed > 0 ? "counted" : "not counted"}</b>.</p>
+              {open && running && <>{todo(`allow ${asked} extra (needs open seats), or keep the VIP at one plus-one. The VIP is told by email either way.`)}
+                <form action={vipExtraAction} className="tools"><input type="hidden" name="token" value={token} /><input type="hidden" name="guest" value={g.id} />
+                  <button name="choice" value="allow" data-testid={`allow-${g.guest_id}`}>Allow {asked} extra</button><button name="choice" value="keep" className="sec">Keep VIP + 1</button></form></>}
+              {open && !running && <p className="small mute">The window is closed, so this can no longer be changed here.</p>}
+              {!open && <p className="small mute">Your decision: {g.host_extra_allowed > 0 ? `allowed ${g.host_extra_allowed} extra guest${g.host_extra_allowed > 1 ? "s" : ""}.` : "kept at VIP + one plus-one."}</p>}
+              {mail && <details><summary>The email we sent you about it ({mail.status})</summary><b>{mail.subject}</b><MaskedText text={mail.body} /></details>}
+            </article>) }); }
+        for (const u of d.unmatched) { const open = d.review.some((r: any) => r.reply_id === u.id && r.status === "open"); const text = String(u.body).split("\n").filter((l: string) => !l.trim().startsWith(">")).join("\n").trim().slice(0, 320);
+          alerts.push({ key: `un-${u.id}`, open, at: new Date(u.received_at), node: (
+            <article className="card alert" data-testid="unmatched-card">{head("Reply we could not match", "warning", "?", null, u.received_at, open)}
+              <p><b>What happened:</b> {u.kind === "ambiguous" ? "this sender is on the guest list of more than one event, so we could not tell which one it answers." : "this email came from an address that is not on the guest list of this event."} <b>Nothing was counted.</b> Usually the guest answered from a different address.</p>
+              <p className="small mute" style={{ margin: "0 0 6px" }}>From <MaskedEmail address={u.from_address} /> · Subject: {u.subject}</p>
+              <blockquote className="quote">{text || "(no text)"}</blockquote>
+              {open && running && <>{todo("pick the guest it belongs to and we read it like a normal reply, or ignore it.")}
+                <form action={assignReplyAction} className="tools"><input type="hidden" name="token" value={token} /><input type="hidden" name="reply" value={u.id} />
+                  <label className="sr-only" htmlFor={`as-${u.id}`}>Which guest is this reply from</label>
+                  <select id={`as-${u.id}`} name="guest" required defaultValue="" style={{ maxWidth: 280 }}><option value="" disabled>Which guest is this from?</option>{d.rows.map((g: any) => <option key={g.id} value={g.id}>{g.guest_id} · {g.name}</option>)}</select>
+                  <button data-testid="assign-reply">Count it as this guest's answer</button><button name="do" value="ignore" formNoValidate className="sec">Ignore</button></form></>}
+              {open && !running && <p className="small mute">The window is closed, so this reply can no longer be counted.</p>}
+            </article>) }); }
+        for (const r of d.review.filter((x: any) => !d.unmatched.some((u: any) => u.id === x.reply_id))) { const open = r.status === "open";
+          alerts.push({ key: `rv-${r.id}`, open, at: new Date(r.created_at), node: (
+            <article className="card alert" data-testid="alert-card">{head("Needs your review", "warning", "?", r.guest_id, r.created_at, open)}
+              <p><b>What happened:</b> {r.reason}. {r.detail}</p>
+              {r.reply_id && r.guest_id && <p><a href={`/e/${token}/g/${r.guest_id}`}>See the reply and what was understood</a></p>}
+              {open ? <>{todo("check it, fix it with the guest if needed, then mark it handled.")}
+                <form action={resolveReviewAction} className="tools"><input type="hidden" name="token" value={token} /><input type="hidden" name="id" value={r.id} /><label className="sr-only" htmlFor={`rv-${r.id}`}>What you did</label><input id={`rv-${r.id}`} name="resolution" placeholder="What you did (optional)" /><button data-testid="handle-alert">Mark as handled</button></form></>
+                : <p className="small mute">Handled{r.resolution ? `: ${r.resolution}` : "."}</p>}
+            </article>) }); }
+        const openA = alerts.filter((a) => a.open).sort((a, b) => b.at.getTime() - a.at.getTime()); const doneA = alerts.filter((a) => !a.open).sort((a, b) => b.at.getTime() - a.at.getTime());
+        return (
         <section aria-labelledby="h-al"><h2 id="h-al">Host alerts</h2>
           {saved && <div className="banner ok" role="status"><b>Done.</b><span>{saved}</span></div>}
           {err && <div className="banner bad" role="alert"><b>Not done.</b><span>{err}</span></div>}
-          {alertCount === 0 && d.review.length === 0 && d.escalations.length === 0 && <p className="card mute">No alerts. Anything the system should not decide for you appears here, never decided silently.</p>}
-          {d.escalations.map((e: any) => { const mail = d.mailbox.find((x: any) => x.kind === "escalation" && x.subject.includes(`[${e.guest_id}]`)); return (
-            <article className="card" key={e.id}><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><span className="chip danger"><i aria-hidden="true">!</i>ESCALATION</span><b>{e.guest_id}</b><span className="small mute">{fmt(e.opened_at)}</span>{e.resolved_at ? <span className="chip success"><i>✓</i>Seen</span> : <span className="chip warning">Open</span>}</div>
-              <p>This VIP did not give a clear answer by the time the window closed. They are <b>not counted</b> in the headcount and their reserved seats were released to the waitlist. <b>What to do:</b> contact them yourself if you want to keep a seat.</p>
-              {mail && <details><summary>The email that went with it ({mail.status})</summary><b>{mail.subject}</b><MaskedText text={mail.body} /></details>}
-              {e.resolved_at ? <p className="small mute">Noted: {e.note || "marked seen"}</p> : <form action={resolveEscalationAction} className="tools"><input type="hidden" name="token" value={token} /><input type="hidden" name="guest" value={e.guest_pk} /><label className="sr-only" htmlFor={`en-${e.id}`}>What you decided</label><input id={`en-${e.id}`} name="note" placeholder="What you decided (optional)" /><button className="sec">Mark seen</button></form>}
-            </article>); })}
-          {extraCards.map((g: any) => { const asked = Math.max(0, g.plus_ones - 1); const mail = d.mailbox.find((x: any) => x.kind === "host_decision" && x.subject.includes(`[${g.guest_id}]`)); return (
-            <article className="card" key={g.id}><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><span className="chip warning"><i aria-hidden="true">⚑</i>Host decision</span><b>{g.guest_id} · {g.name}</b>{g.host_extra_decided ? <span className="chip success"><i>✓</i>Decided</span> : <span className="chip warning">Open</span>}</div>
-              <p>This VIP asked to bring <b>{asked} more guest{asked === 1 ? "" : "s"}</b> than the one plus-one allowed. They are seated with one plus-one. The extra guest{asked === 1 ? " is" : "s are"} <b>{g.host_extra_allowed > 0 ? "now counted" : "not counted"}</b> in the headcount.</p>
-              {g.host_extra_decided ? <p className="small mute">Your decision: {g.host_extra_allowed > 0 ? `allowed ${g.host_extra_allowed} extra guest${g.host_extra_allowed > 1 ? "s" : ""}.` : "kept at VIP + one plus-one. Contact the guest yourself."}</p> : null}
-              {running && <form action={vipExtraAction} className="tools"><input type="hidden" name="token" value={token} /><input type="hidden" name="guest" value={g.id} />
-                <button name="choice" value="allow" data-testid={`allow-${g.guest_id}`}>Allow {asked} extra</button>
-                <button name="choice" value="keep" className="sec">Keep VIP + 1</button>
-                <span className="small mute">Allowing needs open seats in the venue. We email you this decision too.</span></form>}
-              {mail && <details><summary>The email we sent you about it ({mail.status})</summary><b>{mail.subject}</b><MaskedText text={mail.body} /></details>}
-            </article>); })}
-          {d.unmatched.map((u: any) => { const open = d.review.some((r: any) => r.reply_id === u.id && r.status === "open"); const text = String(u.body).split("\n").filter((l: string) => !l.trim().startsWith(">")).join("\n").trim().slice(0, 320); return (
-            <article className="card" key={u.id} data-testid="unmatched-card"><div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}><span className="chip warning"><i aria-hidden="true">?</i>Reply we could not match</span>{open ? <span className="chip warning">Open</span> : <span className="chip success"><i>✓</i>Handled</span>}<span className="small mute">{fmt(u.received_at)}</span></div>
-              <p style={{ marginBottom: 6 }}>{u.kind === "ambiguous" ? "This sender is on the guest list of more than one event, so we could not tell which one it answers." : "This email came from an address that is not on the guest list of this event."} <b>Nothing was counted.</b></p>
-              <p className="small mute" style={{ margin: "0 0 6px" }}>This usually means the guest replied from a different email address than the one we invited, or from a different thread. From <MaskedEmail address={u.from_address} /> · Subject: {u.subject}</p>
-              <blockquote style={{ margin: "6px 0", padding: "8px 12px", borderLeft: "3px solid var(--brass-500)", background: "var(--paper)", whiteSpace: "pre-wrap" }}>{text || "(no text)"}</blockquote>
-              {open && running && <form action={assignReplyAction} className="tools"><input type="hidden" name="token" value={token} /><input type="hidden" name="reply" value={u.id} />
-                <label className="sr-only" htmlFor={`as-${u.id}`}>Which guest is this reply from</label>
-                <select id={`as-${u.id}`} name="guest" required defaultValue="" style={{ maxWidth: 280 }}><option value="" disabled>Which guest is this from?</option>{d.rows.map((g: any) => <option key={g.id} value={g.id}>{g.guest_id} · {g.name}</option>)}</select>
-                <button data-testid="assign-reply">Count it as this guest's answer</button><button name="do" value="ignore" formNoValidate className="sec">Ignore</button></form>}
-              {open && !running && <p className="small mute">The window is closed, so this reply can no longer be counted.</p>}
-            </article>); })}
-          {d.review.filter((r: any) => !d.unmatched.some((u: any) => u.id === r.reply_id)).map((r: any) => <article className="card" key={r.id}><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><span className="chip warning"><i aria-hidden="true">?</i>Needs review</span>{r.guest_id && <b>{r.guest_id}</b>}<span className="small mute">{fmt(r.created_at)}</span>{r.status === "resolved" && <span className="chip success"><i>✓</i>Seen</span>}</div>
-            <p><b>{r.reason}.</b> {r.detail}</p>{r.reply_id && r.guest_id && <p><a href={`/e/${token}/g/${r.guest_id}`}>See the reply and what was understood</a></p>}
-            {r.status === "open" ? <form action={resolveReviewAction} className="tools"><input type="hidden" name="token" value={token} /><input type="hidden" name="id" value={r.id} /><label className="sr-only" htmlFor={`rv-${r.id}`}>Your decision</label><input id={`rv-${r.id}`} name="resolution" placeholder="Your decision (optional)" /><button className="sec">Mark seen</button></form> : <p className="small mute">Noted: {r.resolution}</p>}</article>)}
+          <div className="asummary" data-testid="alert-summary"><b>{openA.length} open</b> · {doneA.length} handled{alerts.length > 0 && <span className="meter small-meter" aria-hidden="true"><span style={{ display: "block", height: "100%", background: "var(--basil-700)", width: `${Math.round((doneA.length / alerts.length) * 100)}%` }} /></span>}</div>
+          {alerts.length === 0 && <p className="card mute">No alerts. Anything the system should not decide for you appears here, never decided silently.</p>}
+          {openA.length === 0 && alerts.length > 0 && <p className="card mute"><b>All clear.</b> Everything has been handled.</p>}
+          {openA.map((a) => <div key={a.key}>{a.node}</div>)}
+          {doneA.length > 0 && <details className="handled"><summary><b>Handled ({doneA.length})</b></summary>{doneA.map((a) => <div key={a.key}>{a.node}</div>)}</details>}
           {d.late.length > 0 && <article className="card"><h3>Replies not counted (late, or from guests who already declined)</h3><ul>{d.late.map((r: any) => <li key={r.id}><b>{r.guest_id}</b> <span className="chip neutral">{r.kind}</span> <span className="small mute">{fmt(r.received_at)}</span><br /><span className="small">{String(r.body).slice(0, 220)}</span></li>)}</ul></article>}
           <article className="card"><h3>Emails to the host (read-only copies)</h3>{hostMails.length === 0 ? <p className="mute">None yet. The Final headcount and any ESCALATION are sent when the window closes.</p> : hostMails.map((x: any) => <details key={x.id}><summary><b>{x.subject}</b> <span className="chip neutral">{mailChip(x)}</span> <span className="chip info">{x.status}</span> <span className="small mute">{fmt(x.created_at)}</span></summary><MaskedText text={x.body} /></details>)}</article>
-        </section>
-      )}
+        </section>); })()}
 
       {tab === "emails" && (() => {
         const flt = FILTERS.find((f) => f.key === kindFilter) ?? FILTERS[0]!; const list = d.mailbox.filter(flt.test); const sel = list.find((x: any) => x.id === selMail) ?? list[list.length - 1];
