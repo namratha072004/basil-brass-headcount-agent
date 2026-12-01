@@ -16,25 +16,26 @@ export default function UploadForm({ live }: { live: boolean }) {
   const [demo, setDemo] = useState(true); // P0.1: DEMO is the default; real email needs an explicit untick and a confirmation
   const [liveInfo, setLiveInfo] = useState<Check["live"]>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [phase, setPhase] = useState<"upload" | "check" | "failed" | "start">("upload"); // the three visible steps
   const [hasFile, setHasFile] = useState(false);
-  const clear = () => { if (fileRef.current) fileRef.current.value = ""; setHasFile(false); setProblems(null); setWarnings([]); setCard(null); setCards([]); };
+  const clear = () => { setPhase("upload"); if (fileRef.current) fileRef.current.value = ""; setHasFile(false); setProblems(null); setWarnings([]); setCard(null); setCards([]); };
   const real = live && !demo; // real emails: the host must see the file summary and confirm once
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget; const fd = new FormData(form);
-    setBusy(true); setProblems(null);
+    setBusy(true); setProblems(null); setPhase("check");
     try {
       if (real && !card) { // step 1 (live only): validate, show the card, start nothing
         const r = await fetch("/api/events/validate", { method: "POST", body: fd }); const j: Check = await r.json();
         setWarnings(j.warnings ?? []);
-        if (!j.valid) { setProblems(j.problems); return; }
-        setCards(j.summaries ?? [j.summary!]); setCard(j.summary!); setLiveInfo(j.live ?? null); return;
+        if (!j.valid) { setProblems(j.problems); setPhase("failed"); return; }
+        setCards(j.summaries ?? [j.summary!]); setCard(j.summary!); setLiveInfo(j.live ?? null); setPhase("start"); return;
       }
       if (real && liveInfo) { fd.set("live", "on"); fd.set("confirm_live", String(liveInfo.emailCount)); fd.delete("demo"); }
       const r = await fetch("/api/events", { method: "POST", body: fd }); const j = await r.json();
-      if (j.status === "started" && j.path) { window.location.href = (j.events?.length ?? 1) > 1 ? "/events" : j.path; return; }
-      setProblems(j.problems ?? j.errors ?? ["Upload failed"]); setWarnings(j.warnings ?? []);
+      if (j.status === "started" && j.path) { setPhase("start"); window.location.href = (j.events?.length ?? 1) > 1 ? "/events" : j.path; return; }
+      setProblems(j.problems ?? j.errors ?? ["Upload failed"]); setWarnings(j.warnings ?? []); setPhase("failed");
     } catch (err: any) { setProblems([`Could not reach the server: ${err.message}`]); }
     finally { setBusy(false); }
   }
@@ -42,8 +43,15 @@ export default function UploadForm({ live }: { live: boolean }) {
   const now = new Date();
   return (
     <form className="card" onSubmit={submit} aria-label="Upload the guest file">
+      <ol className="stepper" aria-label="Steps" data-testid="stepper">
+        {([["1", "Upload", "upload"], ["2", "Check every row", "check"], ["3", "Start", "start"]] as const).map(([n, label, key]) => {
+          const order = { upload: 1, check: 2, failed: 2, start: 3 }[phase]; const mine = Number(n);
+          const cls = phase === "failed" && mine === 2 ? "error" : mine < order ? "done" : mine === order ? "active" : "";
+          return <li key={key} className={cls} aria-current={mine === order ? "step" : undefined}><i>{cls === "done" ? "✓" : cls === "error" ? "!" : n}</i>{label}</li>;
+        })}
+      </ol>
       <label htmlFor="event-file">Excel file (.xlsx) with the sheets Guests and Event</label>
-      <input id="event-file" data-testid="event-file" name="file" type="file" accept=".xlsx" required ref={fileRef} onChange={(e) => { setHasFile(!!e.target.files?.length); setCard(null); setCards([]); setLiveInfo(null); setProblems(null); setWarnings([]); }} />
+      <input id="event-file" data-testid="event-file" name="file" type="file" accept=".xlsx" required ref={fileRef} onChange={(e) => { setPhase("upload"); setHasFile(!!e.target.files?.length); setCard(null); setCards([]); setLiveInfo(null); setProblems(null); setWarnings([]); }} />
       {(hasFile || problems || card) && <p style={{ margin: "6px 0 0" }}><button type="button" className="sec" onClick={clear} data-testid="remove-file">Remove file and start over</button></p>}
       <p className="small mute">Not sure what it looks like? <a href="/BasilBrass_Input_Template.xlsx">Download the template</a>.</p>
       <label className="inline"><input type="checkbox" name="demo" checked={demo || !live} disabled={!live} onChange={(e) => { setDemo(e.target.checked); setCard(null); setCards([]); setLiveInfo(null); }} /> Demo mode (default): do NOT send real emails. Emails are only shown in the Emails tab and replies are typed in.{!live ? " Live email is switched off on this server." : " Untick to send real emails; you will see the count and addresses first."}</label>

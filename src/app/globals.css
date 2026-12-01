@@ -139,3 +139,11 @@ html { scroll-behavior: smooth; } @media (prefers-reduced-motion: reduce) { html
 .steps > div > div, .steps .reveal > div { height: 100%; }
 .stepno { display: inline-flex; width: 30px; height: 30px; border-radius: 50%; background: var(--basil-700); color: var(--white); align-items: center; justify-content: center; font-style: normal; font-weight: 700; margin-bottom: 8px; }
 #start .card { max-width: 860px; }
+
+/* three-step upload indicator */
+.stepper { display: flex; gap: 10px; list-style: none; margin: 0 0 14px; padding: 0; flex-wrap: wrap; }
+.stepper li { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 99px; border: 1px solid var(--line); color: var(--mute); font-weight: 600; font-size: 14px; background: var(--white); }
+.stepper li i { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; align-items: center; justify-content: center; font-style: normal; font-size: 12px; background: var(--paper); border: 1px solid var(--line); }
+.stepper li.active { color: var(--ink); border-color: var(--brass-500); background: var(--brass-100); } .stepper li.active i { background: var(--brass-500); color: var(--ink); border-color: var(--brass-500); }
+.stepper li.done { color: var(--basil-700); border-color: #B7D2C0; background: var(--basil-100); } .stepper li.done i { background: var(--basil-700); color: var(--white); border-color: var(--basil-700); }
+.stepper li.error { color: var(--danger); border-color: #E3B3AA; background: #F8E6E2; } .stepper li.error i { background: var(--danger); color: var(--white); border-color: var(--danger); }

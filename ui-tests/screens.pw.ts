@@ -123,4 +123,27 @@ test.describe.serial("screens", () => {
     await expect(page.getByText(/The window is closed\. The Final headcount was sent to you/)).toBeVisible();
     await expect(page.getByText("Awaiting approval").first()).toBeVisible();
   });
+  test("S10 report page, CSV export, mailbox filter tabs, three-step indicator", async ({ page, request }, info) => {
+    await page.goto("/"); await page.getByLabel(/Demo mode/).check();
+    await expect(page.getByTestId("stepper")).toContainText("Check every row");
+    await page.getByTestId("event-file").setInputFiles(path.join(SAMPLES, "invalid_04_one_guest_has_no_email.xlsx"));
+    await page.getByTestId("upload-submit").click();
+    await expect(page.getByText(/\(column email\)/)).toBeVisible(); await expect(page.locator(".stepper li.error")).toHaveText(/Check every row/);
+    await page.getByTestId("remove-file").click();
+    await page.getByTestId("event-file").setInputFiles(path.join(SAMPLES, "valid_02_dinner_10_guests_2_vips_tight_capacity.xlsx"));
+    await page.getByTestId("upload-submit").click(); await page.waitForURL(/\/e\//);
+    const url = new URL(page.url()).pathname;
+    await page.goto(`${url}?tab=emails`);
+    const filters = page.getByTestId("mail-filters");
+    await expect(filters.getByRole("link", { name: /^Invite/ })).toBeVisible(); await filters.getByRole("link", { name: /^Reminder/ }).click();
+    await expect(page.getByText("No emails of this type.")).toBeVisible(); await filters.getByRole("link", { name: /^Invite/ }).click();
+    await expect(page.locator('[aria-label="Email list, scrollable"] a').first()).toBeVisible();
+    await shot(page, "S10-emails-filter", info.project.name); await axe(page, "S10-emails-filter");
+    await page.goto(`${url}/report`);
+    await expect(page.getByRole("heading", { name: "Every guest and why" })).toBeVisible(); await expect(page.getByTestId("report-total")).toBeVisible();
+    await expect(page.getByText(/VIP did not reply yet; two seats are still held/).first()).toBeVisible();
+    await shot(page, "S10-report", info.project.name); await axe(page, "S10-report");
+    const csv = await request.get(`${url}/report.csv`); expect(csv.status()).toBe(200);
+    const body = await csv.text(); expect(body.split("\n")[0]).toBe("guest_id,name,vip,decision,seats,diets,reason"); expect(body).not.toMatch(/@/);
+  });
 });

@@ -25,10 +25,23 @@ export const dynamic = "force-dynamic";
 const linkify = (t: string) => t.split(/(https?:\/\/\S+)/).map((p, i) => (/^https?:\/\//.test(p) ? <a key={i} href={p}>{p}</a> : p));
 const DIET: Record<string, string> = { veg: "Veg", non_veg: "Non-veg", jain: "Jain", not_stated: "Not stated" };
 const KIND: Record<string, string> = { invite: "Invite", reminder: "Reminder", clarify: "Clarify", waitlist: "Waitlist", waitlist_partial: "Waitlist", seat_confirmed: "Seat confirmed", moved_up: "Moved up", final_headcount: "Final headcount", escalation: "ESCALATION", caterer: "Caterer", validation_error: "Validation error", host_notice: "Host notice", host_decision: "Host decision" };
+const FILTERS: { key: string; label: string; test: (x: any) => boolean }[] = [
+  { key: "all", label: "All", test: () => true },
+  { key: "invite", label: "Invite", test: (x) => x.kind === "invite" },
+  { key: "reminder", label: "Reminder", test: (x) => x.kind === "reminder" },
+  { key: "clarify", label: "Clarify", test: (x) => x.kind === "clarify" },
+  { key: "waitlist", label: "Waitlist", test: (x) => x.kind === "waitlist" || x.kind === "waitlist_partial" },
+  { key: "seat", label: "Seat confirmed", test: (x) => x.kind === "seat_confirmed" },
+  { key: "moved", label: "Moved up", test: (x) => x.kind === "moved_up" },
+  { key: "final", label: "Final headcount", test: (x) => x.kind === "final_headcount" },
+  { key: "escalation", label: "ESCALATION", test: (x) => x.kind === "escalation" || x.kind === "host_decision" },
+  { key: "caterer", label: "Caterer", test: (x) => x.kind === "caterer" },
+  { key: "error", label: "Errors and blocked", test: (x) => ["failed", "blocked", "suppressed"].includes(x.status) || x.kind === "validation_error" },
+];
 const mailChip = (m: any) => (m.kind === "reminder" ? `Reminder ${m.sequence}` : KIND[m.kind] ?? m.kind);
 
-export default async function Dash({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ tab?: string; m?: string; saved?: string; err?: string }> }) {
-  const { token } = await params; const { tab: rawTab = "guests", m: selMail, saved, err } = await searchParams;
+export default async function Dash({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ tab?: string; m?: string; saved?: string; err?: string; kind?: string }> }) {
+  const { token } = await params; const { tab: rawTab = "guests", m: selMail, saved, err, kind: kindFilter = "all" } = await searchParams;
   const tab = ({ board: "guests", closeout: "guests", mailbox: "emails", log: "settings" } as Record<string, string>)[rawTab] ?? (["guests", "alerts", "emails", "settings"].includes(rawTab) ? rawTab : "guests");
   const tz = await hostTz();
   const fmt = (d: Date | string) => fmtDT(d, tz); const fmtTime = (d: Date | string) => fmtT(d, tz);
@@ -108,7 +121,8 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
           {Side("alerts", "!", "Host alerts", alertCount)}
           {Side("emails", "✉", "Emails")}
           {Side("settings", "⚙", "Settings")}
-          <p className="sub">{running ? "Window open" : statusText} · <a href="/">New event</a></p>
+          <p className="sub">{running ? "Window open" : statusText}</p>
+          <p className="sub" style={{ paddingTop: 0 }}><a href={`/e/${token}/report`} data-testid="report-link">Report page</a> · <a href="/">New event</a></p>
         </nav>
 
         <div className="content">
@@ -217,13 +231,14 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
       )}
 
       {tab === "emails" && (() => {
-        const list = d.mailbox; const sel = list.find((x: any) => x.id === selMail) ?? list[list.length - 1];
+        const flt = FILTERS.find((f) => f.key === kindFilter) ?? FILTERS[0]!; const list = d.mailbox.filter(flt.test); const sel = list.find((x: any) => x.id === selMail) ?? list[list.length - 1];
         return (
           <section aria-labelledby="h-mb"><h2 id="h-mb">Emails</h2>
             <p className="mute small" style={{ marginTop: 0 }}>Every email the system wrote for this event: invites, reminders, clarifying questions, seat notices, and the emails to you and the caterer.{dry ? " In a dry run they are drafts and none are sent." : " Sent ones went out from the agency Gmail."}</p>
-            <div className="grid2" style={{ gridTemplateColumns: "minmax(260px, 2fr) 3fr" }}>
+            <nav className="tabs" aria-label="Filter emails by type" data-testid="mail-filters">{FILTERS.map((f) => { const n = d.mailbox.filter(f.test).length; return <a key={f.key} href={`/e/${token}?tab=emails&kind=${f.key}`} aria-current={flt.key === f.key ? "page" : undefined}>{f.label}<span className="small mute"> {n}</span></a>; })}</nav>
+            <div className="grid2" style={{ gridTemplateColumns: "minmax(260px, 2fr) 3fr", marginTop: 12 }}>
               <div className="card" tabIndex={0} role="region" aria-label="Email list, scrollable" style={{ margin: 0, padding: 0, maxHeight: 560, overflow: "auto" }}>
-                {list.length === 0 ? <p className="mute" style={{ padding: 16 }}>No emails yet.</p> : list.slice().reverse().map((x: any) => <a key={x.id} href={`/e/${token}?tab=emails&m=${x.id}`} aria-current={sel?.id === x.id ? "true" : undefined} style={{ display: "block", padding: "9px 14px", borderBottom: "1px solid var(--line)", textDecoration: "none", color: "inherit", background: sel?.id === x.id ? "var(--brass-100)" : undefined }}><span className="chip neutral">{mailChip(x)}</span> <span className="small mute">{fmtTime(x.created_at)}</span><div className="small" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.subject}</div><div className="small mute">{x.guest_id ? x.guest_id : x.kind === "caterer" ? "caterer" : "host"} · {x.status}</div></a>)}
+                {list.length === 0 ? <p className="mute" style={{ padding: 16 }}>{d.mailbox.length === 0 ? "No emails yet." : "No emails of this type."}</p> : list.slice().reverse().map((x: any) => <a key={x.id} href={`/e/${token}?tab=emails&kind=${flt.key}&m=${x.id}`} aria-current={sel?.id === x.id ? "true" : undefined} style={{ display: "block", padding: "9px 14px", borderBottom: "1px solid var(--line)", textDecoration: "none", color: "inherit", background: sel?.id === x.id ? "var(--brass-100)" : undefined }}><span className="chip neutral">{mailChip(x)}</span> <span className="small mute">{fmtTime(x.created_at)}</span><div className="small" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.subject}</div><div className="small mute">{x.guest_id ? x.guest_id : x.kind === "caterer" ? "caterer" : "host"} · {x.status === "blocked" ? "BLOCKED" : x.status}</div></a>)}
               </div>
               <div className="card" style={{ margin: 0 }}>{sel ? <>
                 <p className="small mute" style={{ margin: 0 }}>From the agency Gmail · To <MaskedEmail address={sel.to_address} /> · {fmt(sel.created_at)} · <span className="chip info">{sel.status}</span> <span className="chip neutral">{mailChip(sel)}</span></p>
