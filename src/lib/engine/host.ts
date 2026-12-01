@@ -77,3 +77,23 @@ export async function closeWindowNow(deps: { sql: Sql; reader: Reader; now: Date
   await flushOutbox(sql, { dry_run: dryRunAdapter, live: deps.live }, 200);
   return closed ? { ok: true, message: "The window is closed. The Final headcount was sent to you; the caterer gets nothing until you approve." } : { ok: false, message: "The window was already closing. Nothing changed." };
 }
+
+/**
+ * A reply we could not match (most often: the guest answered from a different address). The host says which guest it is from,
+ * and it is then read exactly like a normal reply (seating re-runs through the same pure function). Allowed while the window is open.
+ */
+export async function assignUnmatchedReply(deps: { sql: Sql; reader: Reader }, ev: any, replyId: string, choice: { guestPk: string } | "ignore"): Promise<{ ok: boolean; message: string }> {
+  const { sql } = deps;
+  const [rep] = await sql.query<any>("select * from inbound_replies where id = $1", [replyId]);
+  if (!rep || rep.event_pk !== ev.id || !["unmatched", "ambiguous"].includes(rep.kind)) return { ok: false, message: "That reply is not waiting for a decision." };
+  const closeReviews = (note: string) => sql.query("update host_review_queue set status = 'resolved', resolved_at = now(), resolution = $3 where event_pk = $1 and reply_id = $2 and status = 'open'", [ev.id, replyId, note]);
+  if (choice === "ignore") { await closeReviews("ignored by the host"); await audit(sql, ev.id, "info", "reply_ignored", "Host ignored an unmatched reply."); return { ok: true, message: "Ignored. It was not counted." }; }
+  if (ev.status !== "running") return { ok: false, message: "The window is closed, so this reply can no longer be counted." };
+  const [g] = await sql.query<any>("select guest_id from guests where id = $1 and event_pk = $2", [choice.guestPk, ev.id]);
+  if (!g) return { ok: false, message: "Choose a guest of this event." };
+  await sql.query("update inbound_replies set processed = false, kind = 'reply', outcome = null, guest_pk = $2, event_pk = $3 where id = $1", [replyId, choice.guestPk, ev.id]);
+  const outcome = await processInbound(deps, replyId, { guestPk: choice.guestPk });
+  await closeReviews(`assigned to ${g.guest_id}`);
+  await audit(sql, ev.id, "info", "reply_assigned", `Host assigned an unmatched reply to ${g.guest_id}: ${outcome}.`);
+  return { ok: true, message: `The reply is now counted as ${g.guest_id}'s answer (${outcome.replace(/_/g, " ")}).` };
+}

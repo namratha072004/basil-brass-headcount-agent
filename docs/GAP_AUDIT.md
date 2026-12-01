@@ -22,7 +22,7 @@ Demo mode only; no real email was sent during any audit or test. Updated at the 
 | P2.1 | done | owner decision: greeting page first, upload one scroll away |
 | P2.2 | done | three-step indicator Upload / Check every row / Start with row errors (Playwright S10) |
 | P2.3 | done | board: timeline with countdown, seat tiles, funnel, guest table, alerts, activity |
-| P2.4 | not done | host Fix on a misread reply (A4); the guest page shows the reply and what was understood |
+| P2.4 | partly | host can now assign or ignore an UNMATCHED reply (Host alerts card); correcting a misread reply is still not built; the guest page shows the reply and what was understood |
 | P2.5 | done | mailbox filter tabs by type incl. Errors and blocked (Playwright S10) |
 | P2.6 | done | simulator and Tick now, labelled test mode |
 | P2.7 | done | separate report page, CSV export (no emails), Final headcount copy, caterer approval block (Playwright S10) |

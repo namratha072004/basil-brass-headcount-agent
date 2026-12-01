@@ -32,3 +32,25 @@ describe("reply matching: thread first, then sender + [EV-xx], ambiguous to host
     const m = await matchReply(w.sql, "shared@corp.test", "Re: hello", null); expect(m.kind).toBe("none"); expect((m as any).replyKind).toBe("ambiguous");
   });
 });
+
+describe("unmatched reply: the host can see it and say which guest it is from", () => {
+  it("a reply from another address waits for the host; assigning counts it like a normal reply; ignoring does not", async () => {
+    const { assignUnmatchedReply } = await import("../src/lib/engine/host");
+    const w = await setup({ guests: [G(1, "one@corp.test"), G(2, "two@corp.test")], event: ev, replies: { yes: P({ attendance: "coming", plus_ones: 1 }) } });
+    const [e] = await w.sql.query<any>("select * from events"); const [g2] = await w.sql.query<any>("select id from guests where guest_id='G002'");
+    const id1 = (await storeInbound(w.sql, { from: "someone.else@other.test", subject: "Re: [EV-01] You are invited", body: "yes\n> quoted", receivedAt: new Date(w.t0.getTime() + 1000) }))!;
+    expect(await processInbound({ sql: w.sql, reader: w.reader }, id1)).toBe("unmatched");
+    expect((await w.sql.query<any>("select seat_status from guests where guest_id='G002'"))[0].seat_status).toBe("NO_REPLY"); // nothing counted
+    const waiting = await w.sql.query<any>("select 1 from host_review_queue where reply_id = $1 and status = 'open'", [id1]); expect(waiting).toHaveLength(1);
+    const r = await assignUnmatchedReply({ sql: w.sql, reader: w.reader }, e, id1, { guestPk: g2.id }); expect(r.ok).toBe(true);
+    expect((await w.sql.query<any>("select reply_status, seats_given from guests where guest_id='G002'"))[0]).toMatchObject({ reply_status: "coming", seats_given: 2 });
+    expect((await w.sql.query<any>("select 1 from host_review_queue where reply_id = $1 and status = 'open'", [id1])).length).toBe(0);
+    // ignoring leaves everyone unchanged
+    const id2 = (await storeInbound(w.sql, { from: "spam@other.test", subject: "Re: [EV-01] x", body: "yes", receivedAt: new Date(w.t0.getTime() + 2000) }))!;
+    await processInbound({ sql: w.sql, reader: w.reader }, id2);
+    expect((await assignUnmatchedReply({ sql: w.sql, reader: w.reader }, e, id2, "ignore")).ok).toBe(true);
+    expect((await w.sql.query<any>("select reply_status from guests where guest_id='G001'"))[0].reply_status).toBe("no_reply");
+    // a reply of another event cannot be assigned here
+    expect((await assignUnmatchedReply({ sql: w.sql, reader: w.reader }, { ...e, id: "00000000-0000-0000-0000-000000000000" }, id2, { guestPk: g2.id })).ok).toBe(false);
+  });
+});

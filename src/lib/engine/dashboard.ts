@@ -14,7 +14,7 @@ export async function loadDashboard(sql: Sql, ev: any, realNow: Date) {
     ? rows.map((r) => ({ guestId: r.guest_id, seatStatus: r.seat_status, seatsGiven: r.seats_given, waitlistedPlusOnes: r.waitlisted_plus_ones, vipExtraPlusOnes: r.vip_extra_plus_ones }))
     : allocateSeats(alloc, ev.venue_capacity, true).results;
   const tally = buildTally(alloc, seats as any);
-  const [review, late, mailbox, audit, nextDue, approval, escalations, replyCounts, nextByGuest, lastOut, lastIn, inbound] = await Promise.all([
+  const [review, late, mailbox, audit, nextDue, approval, escalations, replyCounts, nextByGuest, lastOut, lastIn, inbound, unmatched] = await Promise.all([
     sql.query<any>("select q.*, g.guest_id from host_review_queue q left join guests g on g.id = q.guest_pk where q.event_pk = $1 order by (q.status = 'open') desc, q.created_at desc", [ev.id]),
     sql.query<any>("select r.*, g.guest_id from inbound_replies r left join guests g on g.id = r.guest_pk where r.event_pk = $1 and r.kind in ('late','after_decline') order by r.received_at desc", [ev.id]),
     sql.query<any>("select o.*, g.guest_id from outbox o left join guests g on g.id = o.guest_pk where o.event_pk = $1 order by o.created_at, o.id", [ev.id]),
@@ -27,11 +27,12 @@ export async function loadDashboard(sql: Sql, ev: any, realNow: Date) {
     sql.query<any>("select distinct on (guest_pk) guest_pk, kind, created_at from outbox where event_pk = $1 and guest_pk is not null order by guest_pk, created_at desc, id desc", [ev.id]),
     sql.query<any>("select distinct on (guest_pk) guest_pk, created_at from inbound_replies where event_pk = $1 and guest_pk is not null order by guest_pk, created_at desc", [ev.id]),
     sql.query<any>("select r.id, r.received_at, r.kind, r.outcome, g.guest_id from inbound_replies r left join guests g on g.id = r.guest_pk where r.event_pk = $1 order by r.received_at desc limit 40", [ev.id]),
+    sql.query<any>("select id, from_address, subject, left(body, 600) as body, received_at, kind from inbound_replies where event_pk = $1 and kind in ('unmatched','ambiguous') order by received_at desc limit 20", [ev.id]),
   ]);
   const reminders = await sql.query<any>("select distinct sequence, due_at from scheduled_actions where event_pk = $1 and type = 'reminder' order by due_at", [ev.id]);
   const by = <T,>(a: any[], f: (x: any) => T) => new Map(a.map((x) => [x.guest_pk as string, f(x)]));
   return {
-    rows, eff, tally, review, late, mailbox, audit, approval: approval[0] ?? null, escalations, reminders, inbound,
+    rows, eff, tally, review, late, mailbox, audit, approval: approval[0] ?? null, escalations, unmatched, reminders, inbound,
     nextDue: nextDue[0]?.d ? new Date(nextDue[0].d) : null,
     replyCounts: new Map(replyCounts.map((r: any) => [r.guest_pk, r.n])),
     nextByGuest: by(nextByGuest, (x) => new Date(x.d)),

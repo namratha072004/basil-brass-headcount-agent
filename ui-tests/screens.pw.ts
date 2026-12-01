@@ -57,6 +57,8 @@ test.describe.serial("screens", () => {
     await page.waitForURL(/\/e\//); board = new URL(page.url()).pathname;
     await expect(page.getByRole("heading", { name: "Client Dinner (tight capacity)" })).toBeVisible();
     await expect(page.getByText("[EV-V02]").first()).toBeVisible();
+    const stages = page.getByRole("list", { name: "Event stages" }); await expect(stages.getByRole("listitem")).toHaveCount(4); await expect(stages.locator("[aria-current=step]")).toContainText("Collecting replies");
+    await expect(page.getByTestId("countdown")).toBeVisible(); await expect(page.getByRole("list", { name: "Reminders and close" })).toContainText("Window closes");
     await shot(page, "S2-board-start", info.project.name); await axe(page, "S2-board-start");
   });
   test("S5 simulate replies, S2 board updates", async ({ page }, info) => {

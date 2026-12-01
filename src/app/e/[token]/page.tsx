@@ -13,13 +13,13 @@ import ModeBadge from "@/components/ModeBadge";
 import Tile from "@/components/Tile";
 import SeatBar from "@/components/SeatBar";
 import Funnel from "@/components/Funnel";
-import TimelineBar from "@/components/TimelineBar";
+import StageStrip from "@/components/StageStrip";
 import GuestTable, { type GuestRow } from "@/components/GuestTable";
 import CopyButton from "@/components/CopyButton";
 import SimulateForm from "@/components/SimulateForm";
 import MaskedText, { MaskedEmail } from "@/components/MaskedText";
 import AutoRefresh from "@/components/AutoRefresh";
-import { actualAction, closeNowAction, holdAction, resolveEscalationAction, resolveReviewAction, settingsAction, simulateAction, startApprovalAction, stopAction, tickAction, vipExtraAction } from "./actions";
+import { actualAction, assignReplyAction, closeNowAction, holdAction, resolveEscalationAction, resolveReviewAction, settingsAction, simulateAction, startApprovalAction, stopAction, tickAction, vipExtraAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 const linkify = (t: string) => t.split(/(https?:\/\/\S+)/).map((p, i) => (/^https?:\/\//.test(p) ? <a key={i} href={p}>{p}</a> : p));
@@ -142,7 +142,7 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
         </section>
 
         <section className="card" aria-labelledby="h-tl"><h2 id="h-tl">Timeline</h2>
-          <TimelineBar marks={marks} fmt={(x) => fmtTime(x)} now={d.eff} startedAt={startedAt} windowMin={ev.rsvp_window_minutes} closed={!running} />
+          <StageStrip marks={marks} fmt={(x) => fmtTime(x)} now={d.eff} startedAt={startedAt} windowMin={ev.rsvp_window_minutes} closesAt={new Date(ev.closes_at)} status={ev.status} />
           {dry && running && (
             <form action={tickAction} className="tools" style={{ marginTop: 10 }}>
               <input type="hidden" name="token" value={token} />
@@ -222,7 +222,18 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
                 <span className="small mute">Allowing needs open seats in the venue. We email you this decision too.</span></form>}
               {mail && <details><summary>The email we sent you about it ({mail.status})</summary><b>{mail.subject}</b><MaskedText text={mail.body} /></details>}
             </article>); })}
-          {d.review.map((r: any) => <article className="card" key={r.id}><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><span className="chip warning"><i aria-hidden="true">?</i>Needs review</span>{r.guest_id && <b>{r.guest_id}</b>}<span className="small mute">{fmt(r.created_at)}</span>{r.status === "resolved" && <span className="chip success"><i>✓</i>Seen</span>}</div>
+          {d.unmatched.map((u: any) => { const open = d.review.some((r: any) => r.reply_id === u.id && r.status === "open"); const text = String(u.body).split("\n").filter((l: string) => !l.trim().startsWith(">")).join("\n").trim().slice(0, 320); return (
+            <article className="card" key={u.id} data-testid="unmatched-card"><div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}><span className="chip warning"><i aria-hidden="true">?</i>Reply we could not match</span>{open ? <span className="chip warning">Open</span> : <span className="chip success"><i>✓</i>Handled</span>}<span className="small mute">{fmt(u.received_at)}</span></div>
+              <p style={{ marginBottom: 6 }}>{u.kind === "ambiguous" ? "This sender is on the guest list of more than one event, so we could not tell which one it answers." : "This email came from an address that is not on the guest list of this event."} <b>Nothing was counted.</b></p>
+              <p className="small mute" style={{ margin: "0 0 6px" }}>This usually means the guest replied from a different email address than the one we invited, or from a different thread. From <MaskedEmail address={u.from_address} /> · Subject: {u.subject}</p>
+              <blockquote style={{ margin: "6px 0", padding: "8px 12px", borderLeft: "3px solid var(--brass-500)", background: "var(--paper)", whiteSpace: "pre-wrap" }}>{text || "(no text)"}</blockquote>
+              {open && running && <form action={assignReplyAction} className="tools"><input type="hidden" name="token" value={token} /><input type="hidden" name="reply" value={u.id} />
+                <label className="sr-only" htmlFor={`as-${u.id}`}>Which guest is this reply from</label>
+                <select id={`as-${u.id}`} name="guest" required defaultValue="" style={{ maxWidth: 280 }}><option value="" disabled>Which guest is this from?</option>{d.rows.map((g: any) => <option key={g.id} value={g.id}>{g.guest_id} · {g.name}</option>)}</select>
+                <button data-testid="assign-reply">Count it as this guest's answer</button><button name="do" value="ignore" formNoValidate className="sec">Ignore</button></form>}
+              {open && !running && <p className="small mute">The window is closed, so this reply can no longer be counted.</p>}
+            </article>); })}
+          {d.review.filter((r: any) => !d.unmatched.some((u: any) => u.id === r.reply_id)).map((r: any) => <article className="card" key={r.id}><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><span className="chip warning"><i aria-hidden="true">?</i>Needs review</span>{r.guest_id && <b>{r.guest_id}</b>}<span className="small mute">{fmt(r.created_at)}</span>{r.status === "resolved" && <span className="chip success"><i>✓</i>Seen</span>}</div>
             <p><b>{r.reason}.</b> {r.detail}</p>{r.reply_id && r.guest_id && <p><a href={`/e/${token}/g/${r.guest_id}`}>See the reply and what was understood</a></p>}
             {r.status === "open" ? <form action={resolveReviewAction} className="tools"><input type="hidden" name="token" value={token} /><input type="hidden" name="id" value={r.id} /><label className="sr-only" htmlFor={`rv-${r.id}`}>Your decision</label><input id={`rv-${r.id}`} name="resolution" placeholder="Your decision (optional)" /><button className="sec">Mark seen</button></form> : <p className="small mute">Noted: {r.resolution}</p>}</article>)}
           {d.late.length > 0 && <article className="card"><h3>Replies not counted (late, or from guests who already declined)</h3><ul>{d.late.map((r: any) => <li key={r.id}><b>{r.guest_id}</b> <span className="chip neutral">{r.kind}</span> <span className="small mute">{fmt(r.received_at)}</span><br /><span className="small">{String(r.body).slice(0, 220)}</span></li>)}</ul></article>}
