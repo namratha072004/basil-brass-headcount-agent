@@ -1,6 +1,6 @@
 # Guardrail audit
 
-Last audited: 2026-12-01 after stage 3 (rows move to "present" only after code exists and a test or eval proves it)
+Last audited: 2026-12-01 after stage 4 (rows move to "present" only after code exists and a test or eval proves it)
 
 Status values: present / weak / missing. "Planned (stage N)" counts as missing until built.
 
@@ -10,10 +10,10 @@ Status values: present / weak / missing. "Planned (stage N)" counts as missing u
 | Human review before consequential action | missing (stage 5) | approvals table, approve page | Caterer email needs a host click via single-use link; VIP escalation needs an acknowledgement tick; Hold button. |
 | Kill switch, early (owner: event host) | missing (stage 5-6) | dashboard counters, RUNBOOK | Host corrects more than 50% of lines in a final list; any email to a decliner/opt-out; any caterer email without approval. Action: halt, root-cause analysis, fix, redeploy. |
 | Kill switch, lagging (owner: agency owner) | missing (docs only) | docs/COST.md, RUNBOOK | Monthly over-order losses rise above the Rs 2 to 3 lakh baseline (derived). Measured from the actual-attendance field (O17). |
-| Cost kill switch | missing (stage 5) | llm_calls table, /admin/cost, cost guard before every LLM call | Alert Rs 1,000/day, kill Rs 10,000/day, monthly budget 30x alert. ALL ASSUMED (Mihir example scale). Kill stops AI calls, routes replies to needs-host-review, tells the host. |
-| Retry cap on every loop | missing (stage 3-4) | config RETRY_CAPS | Reminders 2, clarify 1, LLM retries 3, email send retries 3, tick batch size capped. |
+| Cost kill switch | present in code (guardAllowsCall, tested); alert display at stage 5 | llm_calls table, /admin/cost, cost guard before every LLM call | Alert Rs 1,000/day, kill Rs 10,000/day, monthly budget 30x alert. ALL ASSUMED (Mihir example scale). Kill stops AI calls, routes replies to needs-host-review, tells the host. |
+| Retry cap on every loop | present (reminders 2, clarify 1, LLM 3, email 3) | config RETRY_CAPS | Reminders 2, clarify 1, LLM retries 3, email send retries 3, tick batch size capped. |
 | Rule conflicts surfaced and logged | present (docs) | docs/PROJECT_CONTEXT.md "Interpretations and conflicts logged" | Known conflict: case says never contact caterer; D9 overrides (host-approved, number only). |
-| Token and cost logging | missing (stage 4-5) | llm_calls table | model, input tokens, output tokens, cost (INR) per call. |
+| Token and cost logging | present (llm_calls; /admin/cost page at stage 5) | llm_calls table | model, input tokens, output tokens, cost (INR) per call. |
 | Secrets only in .env, .gitignore set | present (stage 0) | .gitignore, .env.example | Checked before every push (diff scan). Secret scanning: enable GitHub push protection (manual step). |
 | Evals exist and pass before deploy | missing (stage 6) | evals/, CI | Deterministic evals in CI; Reply Reader evals need keys (see below). |
 | Never email a decliner or opt-out | present (stage 3; evals 6, 7 as scenario tests) | do_not_contact table checked inside the single send function | Check lives in the one function that sends; eval 6 and 7 critical. |

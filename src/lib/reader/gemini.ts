@@ -1,0 +1,65 @@
+// Reply Reader: the ONLY AI step. Gemini via plain HTTP generateContent (docs/decisions/0002).
+// STATUS: never run against the live API in this build (no key was available). Isolated in this file because Google's docs
+// now call generateContent "legacy" next to the newer Interactions API; if the call breaks, only this file changes.
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import type { Sql } from "../db/sql";
+import { RETRY_CAPS } from "../config";
+import { costOf, guardAllowsCall, logLlmCall } from "../cost";
+import { ParsedReplySchema, type ReadContext, type Reader, type ReaderOutcome } from "./types";
+
+export const PROMPT_VERSION = "reply-reader.v1";
+let prompt: string | null = null;
+export const readerPrompt = () => (prompt ??= readFileSync(path.join(process.cwd(), "prompts", `${PROMPT_VERSION}.md`), "utf8"));
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export function createGeminiReader(sql: Sql, fetchImpl: typeof fetch = fetch): Reader {
+  return {
+    name: "gemini",
+    async read(replyText: string, ctx: ReadContext = {}): Promise<ReaderOutcome> {
+      const key = process.env.GEMINI_API_KEY;
+      const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+      if (!key) return { status: "unavailable", reason: "GEMINI_API_KEY is not set" };
+      const guard = await guardAllowsCall(sql);
+      if (!guard.ok) return { status: "unavailable", reason: guard.reason };
+
+      let lastErr = "unknown error";
+      for (let attempt = 1; attempt <= RETRY_CAPS.llm; attempt++) { // every loop is capped
+        let inTok = 0, outTok = 0;
+        try {
+          const res = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+            method: "POST",
+            headers: { "x-goog-api-key": key, "content-type": "application/json" },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: readerPrompt() }] },
+              contents: [{ role: "user", parts: [{ text: `<reply>\n${replyText}\n</reply>` }] }],
+              generationConfig: { temperature: 0, responseMimeType: "application/json" },
+            }),
+          });
+          const raw = await res.text();
+          if (!res.ok) {
+            lastErr = `Gemini HTTP ${res.status}: ${raw.slice(0, 160)}`;
+            await logLlmCall(sql, { eventPk: ctx.eventPk, replyId: ctx.replyId, model, inTok: 0, outTok: 0, ok: false, error: lastErr, attempt });
+            if ([400, 401, 403, 404].includes(res.status)) return { status: "unavailable", reason: lastErr }; // permanent: abort and escalate
+            await sleep(500 * 2 ** (attempt - 1));
+            continue; // transient (429, 5xx): retry up to the cap
+          }
+          const j = JSON.parse(raw);
+          inTok = j.usageMetadata?.promptTokenCount ?? 0;
+          outTok = (j.usageMetadata?.candidatesTokenCount ?? 0) + (j.usageMetadata?.thoughtsTokenCount ?? 0);
+          const text: string = j.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "";
+          const parsed = ParsedReplySchema.safeParse(JSON.parse(text.replace(/^```json\s*|```\s*$/g, "").trim()));
+          if (!parsed.success) throw new Error("reader JSON did not match the schema: " + parsed.error.issues[0]?.message);
+          await logLlmCall(sql, { eventPk: ctx.eventPk, replyId: ctx.replyId, model, inTok, outTok, ok: true, attempt });
+          return { status: "ok", parsed: parsed.data };
+        } catch (e: any) {
+          lastErr = String(e?.message ?? e);
+          await logLlmCall(sql, { eventPk: ctx.eventPk, replyId: ctx.replyId, model, inTok, outTok, ok: false, error: lastErr, attempt });
+          await sleep(300 * 2 ** (attempt - 1));
+        }
+      }
+      return { status: "unavailable", reason: `Reply Reader failed after ${RETRY_CAPS.llm} tries: ${lastErr}` }; // goes to host review, never auto-decided
+    },
+  };
+}
