@@ -1,13 +1,13 @@
 // One-time Gmail OAuth: gets a refresh token for the sender mailbox and appends it to .env (git-ignored).
-// Usage: put GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET in .env, then: npx tsx scripts/gmail-token.ts
+// Usage: put GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env, then: npx tsx scripts/gmail-token.ts
 // STATUS: written from Google's standard installed-app (loopback) OAuth flow; NOT yet run (no OAuth client existed).
 import { createServer } from "node:http";
 import { appendFileSync, readFileSync } from "node:fs";
 import { exec } from "node:child_process";
 
 const env = Object.fromEntries(readFileSync(".env", "utf8").split("\n").filter((l) => l.includes("=") && !l.startsWith("#")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1).trim()]));
-const id = env.GMAIL_CLIENT_ID, secret = env.GMAIL_CLIENT_SECRET;
-if (!id || !secret) { console.error("Put GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET in .env first."); process.exit(1); }
+const id = env.GOOGLE_CLIENT_ID || env.GMAIL_CLIENT_ID, secret = env.GOOGLE_CLIENT_SECRET || env.GMAIL_CLIENT_SECRET;
+if (!id || !secret) { console.error("Put GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env first."); process.exit(1); }
 const PORT = 53682, redirect = `http://127.0.0.1:${PORT}/callback`;
 // gmail.send = send mail; gmail.modify = read replies and mark them read (no delete)
 const scope = ["https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/gmail.modify"].join(" ");

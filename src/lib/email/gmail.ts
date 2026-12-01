@@ -4,10 +4,15 @@
 // OAuth scopes needed (to verify in Google docs before enabling): gmail.send, and gmail.readonly or gmail.modify to read replies.
 import type { EmailAdapter, InboundMail, OutboundMail, SendResult } from "./adapter";
 
-const need = ["GMAIL_CLIENT_ID", "GMAIL_CLIENT_SECRET", "GMAIL_REFRESH_TOKEN", "GMAIL_SENDER_ADDRESS"] as const;
+const clientId = () => process.env.GOOGLE_CLIENT_ID || process.env.GMAIL_CLIENT_ID;
+const clientSecret = () => process.env.GOOGLE_CLIENT_SECRET || process.env.GMAIL_CLIENT_SECRET;
+const need = ["GMAIL_REFRESH_TOKEN", "GMAIL_SENDER_ADDRESS"] as const;
 
 export function liveConfigProblems(): string[] {
-  return need.filter((k) => !process.env[k]).map((k) => `${k} is not set`);
+  const missing = need.filter((k) => !process.env[k]).map((k) => `${k} is not set`);
+  if (!clientId()) missing.unshift("GOOGLE_CLIENT_ID is not set");
+  if (!clientSecret()) missing.unshift("GOOGLE_CLIENT_SECRET is not set");
+  return missing;
 }
 
 let cached: { token: string; exp: number } | null = null;
@@ -17,8 +22,8 @@ async function accessToken(): Promise<string> {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
-      client_id: process.env.GMAIL_CLIENT_ID!,
-      client_secret: process.env.GMAIL_CLIENT_SECRET!,
+      client_id: clientId()!,
+      client_secret: clientSecret()!,
       refresh_token: process.env.GMAIL_REFRESH_TOKEN!,
       grant_type: "refresh_token",
     }),
@@ -69,6 +74,11 @@ export function createGmailAdapter(): EmailAdapter {
       const ids = ((await list.json()) as { messages?: { id: string }[] }).messages ?? [];
       const out: InboundMail[] = [];
       for (const { id } of ids) {
+        // PRIVACY: look at the Subject first and touch ONLY mail carrying an [EV-xx] style tag. Everything else in the mailbox is left alone (not read, not stored, not marked read).
+        const meta = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=Subject`, { headers: auth });
+        if (!meta.ok) continue;
+        const subj = (((await meta.json()) as any).payload?.headers ?? []).find((x: any) => x.name?.toLowerCase() === "subject")?.value ?? "";
+        if (!/\[[^\]]{1,40}\]/.test(subj)) continue;
         const m = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, { headers: auth });
         if (!m.ok) continue;
         const j = (await m.json()) as any;
