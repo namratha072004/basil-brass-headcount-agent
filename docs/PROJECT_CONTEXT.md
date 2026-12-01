@@ -1,0 +1,88 @@
+# Project context (current state)
+
+Last updated: 2026-12-01 by Claude Code (Sonnet 5.5) session 1, on the owner's MacBook
+
+## Status
+- Stage 0 (FIRST TASKS): project skeleton and documents created. No feature code yet.
+- Nothing is deployed. No keys have been added. The GitHub repo is private (see "Manual steps").
+- Skill Step 0 note: the live playbook doc (Claude Docs id 04862188-...) could not be read from this session (access denied), so the snapshot inside `skills/mesa-ai-build-checks-and-guardrails/references/playbook-snapshot.md` (update log to 29 Nov 2026) was used. Nothing from the live doc is used.
+
+## Components map (as built)
+Target map (must match the code; updated when stages land). Source: BasilBrass_Components_Map.png.
+
+| Actor | Stage | What it does | Built? |
+|---|---|---|---|
+| Event Host | Trigger | Uploads the Excel file (Guests + Event). The only trigger. | not yet |
+| Excel Intake | Input | Reads both sheets. Bad file: host told, nothing to guests. | not yet |
+| Event State | Context | Capacity, gap, window; per guest status, plus-ones, diet, reminders_sent, clarify_sent. | not yet |
+| Guests | Input | Reply by email in own words; the inbox passes each reply on. | not yet |
+| Timer & Router (code, no AI) | Processing | due_at timers (reminder after gap, max 2; window close), match reply to guest, skip declined/opted-out. | not yet |
+| Reply Reader (LLM) | AI | Reads free text: coming, plus-ones, Veg/Non-veg/Jain, allergy, opt-out, unclear. | not yet |
+| Seat Allocator (code, no AI) | Output | 2 seats per VIP, then reply order within capacity, extra plus-ones waitlisted, release at close, final tally. | not yet |
+| Email Sender | Output | Invite, reminders, clarify, waitlist, seat-confirmed, moved-up; subject starts [EV-xx]; never a decliner. | not yet |
+| Review Gate (Event Host) | Output (human gate) | Gets Final headcount and ESCALATION; sees dashboard; approves or holds. | not yet |
+| Caterer | Output | One email, total headcount only, after approval. | not yet |
+
+Flow: Event Host to Excel Intake to Event State to Timer & Router. Guests to Timer & Router. Timer & Router to Reply Reader to Seat Allocator to Email Sender to Review Gate to Caterer. The email loop is described, not drawn.
+
+## Open decisions (O1 to O17): current behaviour
+Each is the conservative behaviour behind ONE config constant (src/lib/config.ts) or a `// DECISION PENDING O<n>` comment. All are one-line changes. "Planned" means the stage that implements it; the table is updated when each lands.
+
+| # | Decision | Behaviour implemented / planned | Where | Stage |
+|---|---|---|---|---|
+| O1 | Caterer address and approval without a login | Optional `caterer_email` column in Event sheet; if absent the approve page asks the host to type it. The Final headcount email carries a single-use approval link (random token, only its SHA-256 hash stored). Dashboard is at an unguessable URL. While a VIP escalation is open: red warning and an explicit acknowledgement tick before Approve works. | config `APPROVAL`, approvals table | 5 |
+| O2 | host_email empty | Nobody to email: loud error on the upload screen and in the log; nothing to guests. | intake validation | 1 |
+| O3 | ESCALATION timing | Sent at window close. Send point is ONE function `sendEscalations()`. | engine/close | 3 |
+| O4 | Capacity < 2 seats per VIP | Invalid file: "capacity is smaller than two seats per VIP". Host told, nothing to guests. | intake validation | 1 |
+| O5 | Seat-confirmed email | Sent to every guest whose seat is reserved, VIPs who say yes included. All templates in ONE file (src/lib/templates.ts). | templates | 3 |
+| O6 | Reply order and changed answers | Reply order = time of the first reply that made the guest clearly attending. A later change is NOT auto-resolved: guest goes to "needs host review", earlier state kept until the host decides. | engine/replies | 3-4 |
+| O7 | Clarifying email vs reminders | Clarify does NOT count toward the 2 reminders. Unanswered at close = not attending. | engine | 3 |
+| O8 | Status labels | Unclear after one clarification shows NO_REPLY; opted-out shows DECLINED (both 0 seats). One config map `STATUS_LABELS`. Silent or unclear VIPs are escalated (both are "VIP not counted"). | config | 2 |
+| O9 | Reply from a guest who already declined/opted out | Never emailed back. Logged and shown on the dashboard (and in host review). No LLM call spent. | engine/replies | 3 |
+| O10 | "Yes" with nothing on plus-ones/diet | plus_ones = 0 shown as "not stated". Person with no stated diet counted under "Not stated". Never guess a diet. | reader + tally | 2, 4 |
+| O11 | Second reminder spacing | Second reminder one gap after the first. Only reminders due strictly before close are scheduled, so a long gap means fewer than two. | engine/schedule | 3 |
+| O12 | Messy mail | Bounces, out-of-office, unknown senders, one reply covering several guests: never counted; logged and put in "needs host review". No limit on plus-ones except capacity. | engine/replies | 3-4 |
+| O13 | File rules beyond the case | Block file (host told, nothing to guests) on: duplicate guest_id or email; vip not Yes/No (case-insensitive, blank = No); non-numeric or zero capacity/gap/window; window shorter than gap. Window above 120 minutes: warn only. | validate | 1 |
+| O14 | Replies after close | Not counted. Logged and shown on the dashboard. | engine/replies | 3 |
+| O15 | Email route and testing | Adapter interface with `dry_run` (DEFAULT; Mailbox view, Simulate guest reply form, Tick now; NOT part of the case) and `live` (Gmail API with OAuth). `live` stays disabled until keys are added. | email adapter | 3 |
+| O16 | Several events at once | Everything keyed by event_id. Reply matched by sender address plus the `[EV-xx]` prefix. Ambiguous match goes to "needs host review". Re-upload of a still-running event_id is blocked unless the host ticks "replace" (stops the old event's timers; no email sent about it). | engine | 1, 3 |
+| O17 | Named owner and accuracy | Named owner: the event host. Optional "actual attendance" field on the dashboard so accuracy can be measured later. | dashboard | 5 |
+
+### Interpretations and conflicts logged (rule conflicts surfaced, not silent)
+1. CONFLICT, case vs D9: the case says the system "never contacts the caterer"; owner decision D9 overrides: one number-only email after host approval. Followed D9. Known conflict, logged here and in docs/GUARDRAILS.md.
+2. INTERPRETATION, eval 20 vs D3: eval 20 says a VIP who declines "before close" has seats released to the waitlist. D3 says release happens at window close, before the final headcount is built. Followed D3: the declined VIP's seats are released at close, and promoted guests get the moved-up email then.
+3. INTERPRETATION, rule 3 "reminder after the gap": read as first reminder at first-email time + gap (O11 sets the second one a gap later).
+4. INTERPRETATION, the case says the VIP "hasn't replied": a VIP who replied but stayed unclear after one clarification is also shown NO_REPLY (O8) and is escalated, because the VIP is not counted either way and the host should decide.
+5. INTERPRETATION, window start: the window runs from the upload time (invites are queued at upload; in live mode sending 120 invites can take a few minutes because of Gmail's per-user send rate).
+6. D4 wording: extra plus-ones of a VIP (beyond one) are neither seated nor waitlisted; they appear as a "host's call" flag in the Final headcount email and on the dashboard.
+7. Final headcount email: the guest lines are exactly the case format. A short "Notes for the host" block (VIP extra plus-ones, allergy flags, review items) and the approval link come after the dietary counts.
+
+## Open issues and next steps
+- Stage 1 to 6 per BasilBrass_Claude_Code_Prompt_1.md section O2.
+- Gemini request/response format must be checked against current Google docs at stage 4 (the docs site now redirects to aistudio.google.com and shows a new "Interactions" API next to the old `generateContent`). Reply Reader evals need a Gemini key and a second-provider key; not available yet, so those cannot be run (honest status in GUARDRAILS.md).
+- Gmail OAuth scopes and refresh-token expiry rules not yet verified (docs pages not read). Verify before enabling `live`.
+- Supabase project and Vercel project must be created by the owner (manual steps below).
+
+## Keys and accounts needed (names only, never values)
+GitHub (account: namratha072004, `gh auth login` done); Supabase project (DATABASE_URL pooler connection string); Vercel account and project; GEMINI_API_KEY; second-provider key for the evals checker (ANTHROPIC_API_KEY); live email only: GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN, GMAIL_SENDER_ADDRESS; TICK_SECRET (self-generated). See .env.example.
+
+## Manual steps only the owner can do
+1. Before the Mid-term submission: make the GitHub repo openable by the graders (it is created PRIVATE because tests hold guest data). Settings > General > Danger Zone > change visibility, or add the graders as collaborators.
+2. Create the Supabase project, copy the pooler connection string into Vercel as DATABASE_URL.
+3. Create the Vercel project from the GitHub repo, add env vars (names in .env.example), confirm deploys from main after CI passes.
+4. Add the per-minute pinger (Supabase pg_cron + pg_net) with the TICK_SECRET (see docs/DEPLOYMENT.md).
+5. Add GEMINI_API_KEY (and the checker key if you want the LLM evals).
+6. Live email only: create the Gmail OAuth client and refresh token, set EMAIL_MODE=live.
+
+## Session handoff
+Last updated by: Claude Code (Sonnet 5.5), owner's MacBook, 2026-12-01
+In progress (half-finished): nothing half-finished; stage 0 scaffolding only.
+Next step: commit and push stage 0; then Stage 1 (data model and intake).
+Gotchas the next session must know:
+- The project lives in the subfolder `basil-brass-headcount-agent/` of BasilBrass_Events; the reference files stay in the parent folder and must not be edited.
+- No Docker here: local database is PGlite (real Postgres in WASM), production is Supabase Postgres via `pg`. SQL must stay portable between the two (no Supabase-only extensions in app queries).
+- TypeScript is pinned to 5.x (7.x exists but Next 16 tooling expects 5.x).
+- SheetJS is installed from the vendor CDN tarball (the npm `xlsx` package is stale and has known vulnerabilities).
+
+## Where to look
+CHANGELOG.md, docs/decisions/, docs/GUARDRAILS.md, docs/DEPLOYMENT.md, docs/RUNBOOK.md, docs/ARCHITECTURE.md, docs/COST.md, evals/.

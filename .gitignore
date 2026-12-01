@@ -1,0 +1,24 @@
+# secrets: never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*credentials*.json
+*token*.json
+client_secret*.json
+service-account*.json
+
+# build and tooling
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+.vercel/
+.DS_Store
+
+# local dry-run database (PGlite) and eval output
+.data/
+evals/out/
