@@ -3,6 +3,9 @@ All notable changes to this project are recorded here, newest first. Format: Kee
 
 ## [Unreleased]
 
+### Changed
+- Dashboard redesign now live (Prompt 2, screens S1 to S7 + /design gallery). What: branded board (timeline, seat bar, funnel, needs-you list, guest table with search/filters/CSV, tabs Board/Alerts/Close out/Mailbox/Log, guest page, cost page, design tokens). Why: the owner judged the first dashboard too plain; the redesign was held back on a branch for one failing UI test. How: the failure was in the test, not the product (a `networkidle` wait never settles because the board polls every 5 s; the approve link needs APP_BASE_URL to match the test port). Fixed both, merged dashboard-v2 into main. Verified: 12/12 Playwright screens (desktop + phone, axe serious/critical = 0), 107 unit tests, 37/37 evals, typecheck, build. No engine code changed. Revert: git revert the merge commit.
+
 ### Added
 - Project skeleton and documents (stage 0, FIRST TASKS). What: AGENTS.md, CLAUDE.md, README.md, CHANGELOG.md, docs/ (PROJECT_CONTEXT, GUARDRAILS, DEPLOYMENT, RUNBOOK, ARCHITECTURE, COST, decisions/0001 to 0007), .env.example, .gitignore, package.json with lockfile, tsconfig, CI workflow, evals/ and prompts/ folders, samples/BasilBrass_Input_Template.xlsx (copy of the owner's template). Why: the prompt requires these before any feature code so any future session or Claude account can pick the repo up cold. How: written by hand for this project; dependencies installed with npm (SheetJS from the vendor tarball). Guardrails affected: none yet (audit table created, all rows start as "missing" or "planned"). Revert: delete the folder; nothing else was touched.
 

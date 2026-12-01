@@ -55,7 +55,7 @@ test.describe.serial("screens", () => {
   });
   test("close the window; S3 alerts, S4 close out, approve gate", async ({ page }, info) => {
     await page.goto(board);
-    for (let i = 0; i < 6; i++) { const b = page.getByRole("button", { name: "Jump to next timer" }); if (!(await b.count())) break; await b.click(); await page.waitForLoadState("networkidle"); }
+    for (let i = 0; i < 6; i++) { const b = page.getByRole("button", { name: "Jump to next timer" }); if (!(await b.count())) break; await b.click(); await page.waitForTimeout(1500); }
     await expect(page.getByText("Awaiting approval").first()).toBeVisible();
     await page.goto(`${board}?tab=alerts`); await expect(page.getByText("ESCALATION").first()).toBeVisible();
     await shot(page, "S3-alerts", info.project.name); await axe(page, "S3-alerts");
