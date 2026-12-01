@@ -12,3 +12,6 @@ Status: accepted (Prompt 3 gap audit).
 - **Several events** means several uploads, one file per event; each upload is a new, independent event (already how it works). Several events inside one file stay off.
 - **A2 reversed: manual close is built**, for real events as well as demo, with a confirmation, because events get cancelled and hosts change plans. Outside the case; logged.
 - Greeting page stays first; the repository stays public.
+
+## Reversed by the owner (final): live is the default, not demo
+The professor will test the live URL with an automated agent that cannot tick a Demo checkbox, so the server's mode decides (`EMAIL_MODE=live` in production). The one confirmation stays in the upload form (count and first three addresses). The API no longer needs `confirm_live` (audit A3 reversed). The recipient allowlist (ADR 0010) is the safety net. Demo remains available (`Demo mode` box, `demo=on`).

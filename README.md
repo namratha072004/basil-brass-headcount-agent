@@ -9,9 +9,9 @@ Live app: https://basil-brass-headcount-agent.vercel.app (no login). Repo: https
 ## Only the Reply Reader is AI
 Timers, reminders, suppression, matching, seat allocation, the tally and every email text are code and fixed templates (`src/lib/templates.ts`). The Reply Reader (Gemini) reads only the text of a guest's reply and returns strict JSON; it never sees a name or an email address and it never writes an email. "Unclear" is a valid answer.
 
-## Modes: DEMO is the default
-- **Demo (default):** nothing is ever sent. Emails are written to the Emails tab, guest replies are typed into the Simulate form, "Tick now" and "Jump to next timer" move time forward.
-- **Live (real Gmail):** needs all of: server `EMAIL_MODE=live`, Gmail keys, an `ALLOWED_RECIPIENTS` list, Demo mode unticked on the upload page, and a confirmation that shows how many real emails go out and to whom. A send to an address that is not on `ALLOWED_RECIPIENTS` is **BLOCKED** (recorded in the outbox, shown in the Emails tab, alerted to the host). An empty list sends nothing.
+## Modes: the server decides (live in production)
+- **Live (production default):** the server runs with `EMAIL_MODE=live`, so an upload sends real Gmail. This is deliberate: the professor's automated tester cannot tick a "Demo mode" box. In the upload form you see how many real emails go out and to whom and confirm once. **Safety net:** a send to an address that is not on `ALLOWED_RECIPIENTS` is BLOCKED (recorded in the outbox, shown in the Emails tab, alerted to the host). An empty list sends nothing; `*` opens it for every address (the owner's deliberate choice).
+- **Demo (optional):** tick "Demo mode" on the upload page, or send `demo=on` to the API: nothing is sent, emails are written to the Emails tab, replies are typed into the Simulate form, "Tick now" and "Jump to next timer" move time forward. A server without `EMAIL_MODE=live` is always demo.
 
 ## Run locally
 ```
@@ -26,7 +26,7 @@ npm run dev          # http://localhost:3000, demo mode, on-disk PGlite database
 3. **Report page** (sidebar link): big headcount, seated / not coming / waitlisted / never replied, dietary counts, VIPs who never replied, waitlist, every guest with a one-line reason, CSV export, a copy of the Final headcount email, the caterer approval block.
 4. **Approve**: press Approve, tick the acknowledgement if a VIP is silent, type the caterer address, confirm. The caterer gets one email; a second click sends nothing.
 
-Automated upload: `POST /api/events` (multipart field `file`) returns `{event_id, event_url, status: "started"|"rejected", problems}`, HTTP 422 on a bad file. Demo by default; real email needs `live=on` plus `confirm_live=<exact number of emails>`.
+Automated upload: `POST /api/events` (multipart field `file`) returns `{event_id, event_url, status: "started"|"rejected", problems}`, HTTP 422 on a bad file. The server's mode applies (live in production); `demo=on` sends nothing.
 
 ## Run the checks
 ```
@@ -39,7 +39,7 @@ python3 evals/external_uat.py   # outside-tester run against the deployed site, 
 CI runs typecheck, tests and evals on every push.
 
 ## Manual steps only the owner can do
-- In Vercel set `ALLOWED_RECIPIENTS` (comma-separated addresses or `@domain`) before any live test; keep `EMAIL_MODE=live` only if live email is wanted, otherwise `dry_run`.
+- In Vercel set `ALLOWED_RECIPIENTS` (comma-separated addresses, `@domain` entries, or `*` for everyone). **If it is empty, live mode sends nothing.** Decide who the professor's tester may email, or use `*`. `EMAIL_MODE=live` stays on.
 - Keep the repository public so the graders can open it (Settings > General > Danger zone > visibility).
 - Gmail OAuth keys and the Gemini key live only in Vercel env; never commit them.
 - Record the one-minute demo video; delete the paused Supabase project in its dashboard.

@@ -1,5 +1,5 @@
 // Live-mode safety (sprint item 1): a real send goes only to an address on ALLOWED_RECIPIENTS (env, never in code or git).
-// Entries are exact addresses or "@domain" for a whole domain. An empty or missing list means NOTHING is sent in live mode.
+// Entries are exact addresses, "@domain" for a whole domain, or "*" (the owner opening it on purpose for every address). An empty or missing list means NOTHING is sent in live mode.
 export interface Allowlist { entries: string[]; empty: boolean }
 
 export function allowlist(env: string | undefined = process.env.ALLOWED_RECIPIENTS): Allowlist {
@@ -10,7 +10,7 @@ export function allowlist(env: string | undefined = process.env.ALLOWED_RECIPIEN
 export function isAllowed(address: string, list: Allowlist = allowlist()): boolean {
   if (list.empty) return false;
   const a = address.trim().toLowerCase().replace(/^.*<([^>]+)>.*$/, "$1");
-  return list.entries.some((e) => (e.startsWith("@") ? a.endsWith(e) : a === e));
+  return list.entries.some((e) => e === "*" || (e.startsWith("@") ? a.endsWith(e) : a === e));
 }
 
 export const BLOCK_REASON_EMPTY = "ALLOWED_RECIPIENTS is empty, so nothing is sent in live mode. Add the addresses you may email in Vercel.";

@@ -46,6 +46,7 @@ test.describe("final demo check (EV-01)", () => {
 
     await page.goto(url);
     await page.getByRole("link", { name: "Approve and send to caterer" }).click();
+    await expect(page.getByRole("heading", { name: /Approve the headcount for the caterer/ })).toBeVisible();
     const caterer = page.locator("#caterer"); if (await caterer.count()) await caterer.fill("caterer@example.com");
     const ack = page.locator('input[name="ack"]'); if (await ack.count()) await ack.check();
     await page.screenshot({ path: path.join(SHOTS, "final-5-approve.png"), fullPage: true });

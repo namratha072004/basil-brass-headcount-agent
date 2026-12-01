@@ -9,8 +9,8 @@ const G = (n: number, vip = "No") => [`G${String(n).padStart(3, "0")}`, `Guest $
 const ev = (cap: number) => [["EV-01", "Annual Client Dinner", cap, "host@example.com", 15, 45]];
 afterEach(() => vi.unstubAllGlobals());
 
-describe("P0.1 demo is the default; live needs the exact email count", () => {
-  it("code default is dry_run", () => expect(DEFAULT_EMAIL_MODE).toBe("dry_run"));
+describe("P0.1 live safety: the server mode decides; the count and first three addresses are shown before anything goes out", () => {
+  it("with no EMAIL_MODE set the server is dry_run (nothing can be sent until the owner switches live on)", () => expect(DEFAULT_EMAIL_MODE).toBe("dry_run"));
   it("liveSummary counts the real emails and names the first three", () => {
     const s = liveSummary(makeWorkbook({ guests: [G(1), G(2), G(3), G(4), G(5)], event: ev(10) }))!;
     expect(s.emailCount).toBe(5); expect(s.firstAddresses).toEqual(["g1@x.com", "g2@x.com", "g3@x.com"]);

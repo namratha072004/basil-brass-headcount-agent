@@ -4,7 +4,7 @@ Demo mode only; no real email was sent during any audit or test. Updated at the 
 
 | ID | Status | Evidence / note |
 |---|---|---|
-| P0.1 | done | Demo default; live needs switch + exact count confirmation; badge on every screen (tests/safety.test.ts, Playwright S0b) |
+| P0.1 | done (owner decision: live default) | the server mode decides (live in production) because the professor's AI tester cannot tick Demo; one confirmation in the form (count, first three addresses); allowlist blocks other addresses; badge on every screen; verified by the Playwright live-form check (never sent) |
 | P0.2 | done | zero network/live-adapter calls in demo across a full event (tests/safety.test.ts) |
 | P0.3 | done | scan: 0 real addresses or keys in tree, history and bundle; test_files and real-address sheets git-ignored |
 | P0.4 | done | no login anywhere (external run A1, A2) |

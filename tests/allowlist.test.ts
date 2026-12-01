@@ -14,6 +14,9 @@ describe("ALLOWED_RECIPIENTS (live mode safety)", () => {
     expect(isAllowed("a@x.com", l)).toBe(true); expect(isAllowed("someone@corp.test", l)).toBe(true); expect(isAllowed("Name <b@y.com>", l)).toBe(true);
     expect(isAllowed("c@x.com", l)).toBe(false); expect(isAllowed("a@x.com", allowlist(""))).toBe(false); expect(isAllowed("a@x.com", allowlist(undefined))).toBe(false);
   });
+  it("* opens the list on purpose for every address; an empty list still allows nobody", () => {
+    expect(isAllowed("anyone@anywhere.test", allowlist("*"))).toBe(true); expect(isAllowed("anyone@anywhere.test", allowlist(""))).toBe(false);
+  });
   it("live send to an address NOT on the list is BLOCKED, recorded, audited and alerted; allowed ones are sent; dry-run rows are untouched", async () => {
     process.env.ALLOWED_RECIPIENTS = "ok@x.com";
     const w = await setup({ guests: [["G001", "A", "a@x.com", "No"]] });

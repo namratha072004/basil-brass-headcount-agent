@@ -13,7 +13,7 @@ export default function UploadForm({ live }: { live: boolean }) {
   const [card, setCard] = useState<Summary | null>(null);
   const [cards, setCards] = useState<Summary[]>([]);
   const totalGuests = cards.reduce((n, c) => n + c.guests, 0);
-  const [demo, setDemo] = useState(true); // P0.1: DEMO is the default; real email needs an explicit untick and a confirmation
+  const [demo, setDemo] = useState(false); // owner decision: live is the default where the server is live; Demo is an option
   const [liveInfo, setLiveInfo] = useState<Check["live"]>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [phase, setPhase] = useState<"upload" | "check" | "failed" | "start">("upload"); // the three visible steps
@@ -32,7 +32,6 @@ export default function UploadForm({ live }: { live: boolean }) {
         if (!j.valid) { setProblems(j.problems); setPhase("failed"); return; }
         setCards(j.summaries ?? [j.summary!]); setCard(j.summary!); setLiveInfo(j.live ?? null); setPhase("start"); return;
       }
-      if (real && liveInfo) { fd.set("live", "on"); fd.set("confirm_live", String(liveInfo.emailCount)); fd.delete("demo"); }
       const r = await fetch("/api/events", { method: "POST", body: fd }); const j = await r.json();
       if (j.status === "started" && j.path) { setPhase("start"); window.location.href = (j.events?.length ?? 1) > 1 ? "/events" : j.path; return; }
       setProblems(j.problems ?? j.errors ?? ["Upload failed"]); setWarnings(j.warnings ?? []); setPhase("failed");
@@ -54,7 +53,7 @@ export default function UploadForm({ live }: { live: boolean }) {
       <input id="event-file" data-testid="event-file" name="file" type="file" accept=".xlsx" required ref={fileRef} onChange={(e) => { setPhase("upload"); setHasFile(!!e.target.files?.length); setCard(null); setCards([]); setLiveInfo(null); setProblems(null); setWarnings([]); }} />
       {(hasFile || problems || card) && <p style={{ margin: "6px 0 0" }}><button type="button" className="sec" onClick={clear} data-testid="remove-file">Remove file and start over</button></p>}
       <p className="small mute">Not sure what it looks like? <a href="/BasilBrass_Input_Template.xlsx">Download the template</a>.</p>
-      <label className="inline"><input type="checkbox" name="demo" checked={demo || !live} disabled={!live} onChange={(e) => { setDemo(e.target.checked); setCard(null); setCards([]); setLiveInfo(null); }} /> Demo mode (default): do NOT send real emails. Emails are only shown in the Emails tab and replies are typed in.{!live ? " Live email is switched off on this server." : " Untick to send real emails; you will see the count and addresses first."}</label>
+      <label className="inline"><input type="checkbox" name="demo" checked={demo || !live} disabled={!live} onChange={(e) => { setDemo(e.target.checked); setCard(null); setCards([]); setLiveInfo(null); }} /> Demo mode: do NOT send real emails. Emails are only shown in the Emails tab and replies are typed in.{!live ? " Live email is switched off on this server, so this is always a demo." : " Leave it unticked to send real emails: you will see how many and to whom, and confirm once, before anything goes out."}</label>
       <p className="small" style={{ margin: "4px 0 0" }}><span className={demo || !live ? "badge dry" : "badge live"} data-testid="upload-mode">{demo || !live ? "DEMO" : "LIVE"}</span> {demo || !live ? "No real email will be sent." : "Real emails will be sent after you confirm."}</p>
 
       {problems && (

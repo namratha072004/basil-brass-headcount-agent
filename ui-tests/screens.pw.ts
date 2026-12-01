@@ -27,7 +27,7 @@ test.describe.serial("screens", () => {
     await expect(page.getByTestId("event-file")).toBeInViewport();
     await expect(page.getByRole("link", { name: "AI cost" })).toHaveCount(0); await expect(page.getByRole("link", { name: "Design" })).toHaveCount(0);
   });
-  test("S0b demo is the default and a two-event file is rejected (one file is one event)", async ({ page }) => {
+  test("S0b mode badge shows; a two-event file is rejected (one file is one event)", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByTestId("upload-mode")).toHaveText("DEMO");
     await expect(page.getByLabel(/Demo mode/)).toBeChecked();

@@ -3,6 +3,9 @@ All notable changes to this project are recorded here, newest first. Format: Kee
 
 ## [Unreleased]
 
+### Changed (owner decision, final)
+- Live is the default again; Demo is an option. Reason: the professor's automated tester cannot tick "Demo mode". The server's `EMAIL_MODE` decides (live in production); `POST /api/events` starts in that mode unless `demo=on`; the form keeps ONE confirmation (count and first three addresses). `confirm_live` is no longer required (audit A3 reversed). The allowlist `ALLOWED_RECIPIENTS` is the safety net and now accepts `*`. Header badge shows Live/Demo; home banner says so. Verified: Playwright live-form check on a local live server (stops before sending), 146 unit tests. Revert: git revert.
+
 ### Fixed (found by the final live demo check)
 - Reply Reader prompt v3 (prompts/reply-reader.v3.md). Found on the live site with the real model: "yes I will come with my wife, both veg" was read as speaks_for_others, so the guest got no seat and the reply went to host review (also seen for "i will bring 2 people ..."). Change: rule 5 now says speaks_for_others is true ONLY when the writer answers for other invited people (a named group or team) and false for the writer's own plus-ones ("with my wife", "+1", "we will be 3"); when unsure, false. Eval result with the real Gemini reader: 8/8 (5 plus-one replies stay normal, 3 genuine on-behalf replies still flagged). Revert: set PROMPT_VERSION back to reply-reader.v2.
 
