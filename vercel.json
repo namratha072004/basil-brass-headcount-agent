@@ -1,0 +1,9 @@
+{
+  "schedules": {
+    "tick": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/tick",
+      "requestMethod": "POST"
+    }
+  }
+}
