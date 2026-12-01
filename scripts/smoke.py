@@ -44,7 +44,8 @@ if os.path.exists(bad):
 if DO_UPLOAD:
     good = os.path.join(ROOT, "public", "samples", "valid_01_original_template_1_guest.xlsx")
     d, h = multipart({"demo": "on"}, {"file": ("ok.xlsx", open(good, "rb").read())}); s, b, _ = req("/api/events", d, h, "POST"); j = json.loads(b)
-    check("DEMO upload starts an event (status started, mode dry_run)", s == 200 and j.get("status") == "started" and j.get("mode") == "dry_run", f"HTTP {s}")
+    dup = s == 422 and any("already uploaded" in str(x) for x in j.get("problems", []))
+    check("DEMO upload starts an event, or is refused as a duplicate event ID (both correct)", (s == 200 and j.get("status") == "started" and j.get("mode") == "dry_run") or dup, f"HTTP {s}")
     if j.get("path"):
         p = j["path"]
         for sub, ct in [("", "text/html"), ("?tab=alerts", "text/html"), ("?tab=emails", "text/html"), ("?tab=settings", "text/html"), ("/report", "text/html"), ("/report.csv", "text/csv"), ("/attendance.xlsx", "spreadsheetml")]:

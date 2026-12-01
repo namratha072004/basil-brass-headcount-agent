@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Fraunces, Inter } from "next/font/google";
 import TzCookie from "./TzCookie";
 import HeaderMode from "@/components/HeaderMode";
+import ThemeToggle from "@/components/ThemeToggle";
 import StatusStrip from "@/components/StatusStrip";
 import { emailMode } from "@/lib/email";
 
@@ -13,7 +14,8 @@ export const metadata = { title: "Basil & Brass: RSVP to headcount", description
 
 export default function Root({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${fraunces.variable} ${inter.variable}`}>
+    <html lang="en" className={`${fraunces.variable} ${inter.variable}`} data-theme="light" suppressHydrationWarning>
+      <head><script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('theme');if(t==='dark')document.documentElement.dataset.theme='dark'}catch(e){}" }} /></head>
       <body>
         <a className="skip" href="#main">Skip to content</a>
         <TzCookie />
@@ -21,7 +23,7 @@ export default function Root({ children }: { children: ReactNode }) {
           <a href="/" className="brand">Basil &amp; Brass<small>RSVP to headcount</small></a>
           <HeaderMode mode={emailMode()} />
           <StatusStrip />
-          <nav aria-label="Main"><a href="/#start">New event</a><a href="/events">All events</a><a href="/attention">Needs attention</a><a href="/health">System health</a></nav>
+          <nav aria-label="Main"><a href="/#start">New event</a><a href="/events">All events</a><a href="/attention">Needs attention</a><a href="/health">System health</a><ThemeToggle /></nav>
         </header>
         <main id="main">{children}</main>
       </body>

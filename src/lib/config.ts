@@ -43,3 +43,6 @@ export const allowMultiEventFile = () => (process.env.ALLOW_MULTI_EVENT_FILE ?? 
 
 /** DECISION PENDING O18 (exploratory testing): more plus-ones than this in one reply is not plausible for a dinner; it goes to the host instead of being applied. */
 export const MAX_PLAUSIBLE_PLUS_ONES = 10;
+
+/** Owner decision (2026-12-01): an event ID is unique. Uploading a file whose event_id already exists (and is not stopped) is rejected. Only tests and the local demo server set this to true. */
+export const allowDuplicateEventId = () => (process.env.ALLOW_DUPLICATE_EVENT_ID ?? "").toLowerCase() === "true";

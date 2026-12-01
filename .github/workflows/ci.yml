@@ -26,6 +26,7 @@ jobs:
       EMAIL_MODE: dry_run
       READER_PROVIDER: mock
       DATABASE_URL: ""
+      ALLOW_DUPLICATE_EVENT_ID: "true"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

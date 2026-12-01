@@ -1,4 +1,5 @@
 // Event Host -> Excel Intake. The ONLY trigger. Bad file: host told, NOTHING to guests.
+import { allowDuplicateEventId } from "../config";
 import type { Sql } from "../db/sql";
 import { dryRunAdapter, type EmailAdapter } from "../email/adapter";
 import { parseWorkbook, validateIntake, type IntakeResult } from "../intake/validate";
@@ -50,6 +51,23 @@ export async function handleUpload(
       }
     }
     return { ok: false, errors: result.errors, warnings: result.warnings, hostNotified };
+  }
+
+  // Event IDs are unique: the same ID twice would mix up replies, subjects and the caterer email. Stopped events free their ID.
+  if (!allowDuplicateEventId()) {
+    const dups: string[] = [];
+    const seen = new Set<string>();
+    for (const plan of result.plans ?? [{ event: result.event, guests: result.guests }]) {
+      const id = plan.event.eventId.trim();
+      const rows = await sql.query<any>("select status from events where lower(trim(event_id)) = lower($1) and status not in ('stopped','replaced') order by started_at desc limit 1", [id]);
+      if (rows.length) dups.push(`Event ID ${id} was already uploaded (it is ${rows[0].status === "running" ? "still running" : rows[0].status === "closed" ? "waiting for your approval" : rows[0].status}). Every event needs its own ID. To start it again, stop the earlier event in its Settings tab first, or change the event_id in the file.`);
+      else if (seen.has(id.toLowerCase())) dups.push(`Event ID ${id} appears twice in this file. Every event needs its own ID.`);
+      seen.add(id.toLowerCase());
+    }
+    if (dups.length) {
+      await audit(sql, null, "error", "duplicate_event_id", `Upload rejected: ${dups.join(" | ")}`);
+      return { ok: false, errors: dups, warnings: result.warnings, hostNotified: false, eventId: result.event.eventId };
+    }
   }
 
   const started: { eventId: string; eventPk: string; dashboardUrl: string }[] = [];

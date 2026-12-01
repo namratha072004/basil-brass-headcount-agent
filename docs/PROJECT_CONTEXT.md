@@ -94,6 +94,7 @@ GitHub (account: namratha072004, `gh auth login` done); Neon project (DATABASE_U
 6. Live email only: create the Gmail OAuth client and refresh token, set EMAIL_MODE=live.
 
 ## Session handoff
+- Owner decision 2026-12-01: event IDs are unique; a repeated event_id is rejected (conflicts with the older C4 rule; the decision wins per AGENTS.md). Escape hatch for tests only: ALLOW_DUPLICATE_EVENT_ID=true. Production does not set it. To re-run a sample file on production, stop the earlier event (Settings) or change the event_id.
 - Latest (2026-12-01 night): Host alerts are action cards with Open/Handled states; sidebar is a flow; timeline redesign live. 169 unit tests, 26 screen tests pass locally. Owner will re-run the live email test themselves. Never send real email from here.
 Last updated by: Claude Code (Sonnet 5.5), owner's MacBook, 2026-12-01
 In progress (half-finished): nothing.
