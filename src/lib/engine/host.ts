@@ -12,8 +12,8 @@ export async function simulateReply(sql: Sql, reader: Reader, ev: any, guestPk: 
   if (ev.email_mode !== "dry_run") throw new Error("Simulated replies exist only in dry_run mode.");
   const [c] = await sql.query<any>("select email from guest_contacts where guest_pk = $1", [guestPk]);
   if (!c) throw new Error("unknown guest");
-  const id = await storeInbound(sql, { from: c.email, subject: `Re: [${ev.event_id}] reply`, body: text, receivedAt: effectiveNow(realNow, ev.clock_offset_seconds) });
-  return processInbound({ sql, reader }, id!);
+  const id = await storeInbound(sql, { from: c.email, subject: `Re: [${ev.event_id}] reply (ref ${ev.ref_code})`, body: text, receivedAt: effectiveNow(realNow, ev.clock_offset_seconds) });
+  return processInbound({ sql, reader }, id!, { guestPk });
 }
 
 export async function resolveReview(sql: Sql, eventPk: string, id: string, resolution: string) {

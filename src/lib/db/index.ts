@@ -1,5 +1,5 @@
 import type { Sql } from "./sql";
-import { SCHEMA_SQL } from "./schema";
+import { MIGRATIONS, SCHEMA_SQL } from "./schema";
 
 export type { Sql } from "./sql";
 
@@ -27,6 +27,7 @@ async function open(): Promise<Sql> {
 async function ensureSchema(sql: Sql) {
   const r = await sql.query<{ t: string | null }>("select to_regclass('public.audit_log')::text as t");
   if (!r[0]?.t) await sql.exec(SCHEMA_SQL);
+  for (const m of MIGRATIONS) { try { await sql.exec(m); } catch { /* a role without ALTER rights: the migration was applied by the owner */ } }
 }
 
 /** Process-wide database handle (schema is ensured once per process). */

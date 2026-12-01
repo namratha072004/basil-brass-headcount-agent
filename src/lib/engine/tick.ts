@@ -46,7 +46,7 @@ export async function tickEvent(deps: TickDeps, eventPk: string): Promise<{ repl
         // state gates: still silent, not on the do-not-contact list, under the cap, and this is the next reminder in line
         if (!g || g.reply_status !== "no_reply" || g.dnc || g.reminders_sent >= MAX_REMINDERS || g.reminders_sent >= a.sequence) continue;
         const m = T.reminder({ eventId: ev.event_id, eventName: ev.event_name, guestName: g.name, n: a.sequence });
-        rows.push([eventPk, g.id, "reminder", a.sequence, g.email, m.subject, m.body, ev.email_mode === "dry_run", `${eventPk}:${g.id}:reminder:${a.sequence}`]);
+        rows.push([eventPk, g.id, "reminder", a.sequence, g.email, T.withRef(m.subject, ev.ref_code), m.body, ev.email_mode === "dry_run", `${eventPk}:${g.id}:reminder:${a.sequence}`]);
       }
       const ins = await bulkInsert(tx, "outbox", ["event_pk", "guest_pk", "kind", "sequence", "to_address", "subject", "body", "dry_run", "idempotency_key"], rows, "on conflict (idempotency_key) do nothing returning guest_pk");
       const ids = [...new Set(ins.map((r: any) => String(r.guest_pk)))].filter((x) => /^[0-9a-f-]{36}$/i.test(x));

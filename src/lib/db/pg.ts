@@ -5,6 +5,10 @@ export function createPg(connectionString: string): Sql {
   const pool = new Pool({
     connectionString,
     max: 3,
+    connectionTimeoutMillis: 10_000, // fail loudly instead of hanging when the database does not answer
+    idleTimeoutMillis: 10_000,
+    query_timeout: 30_000,
+    statement_timeout: 30_000,
     ssl: process.env.PGSSL === "disable" ? false : { rejectUnauthorized: false },
   });
   const root: Sql = {

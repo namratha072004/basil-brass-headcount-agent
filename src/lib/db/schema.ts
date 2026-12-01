@@ -1,6 +1,9 @@
 // Single source of truth for the database schema (docs/decisions/0005).
 // Additive only: never drop tables here. Safe to run on every start (IF NOT EXISTS).
 // Personal data (name, email) lives ONLY in guest_contacts and outbox/inbound_replies rows that must hold an address.
+/** Idempotent, additive changes for databases created by an earlier version. */
+export const MIGRATIONS = ["alter table events add column if not exists ref_code text"];
+
 export const SCHEMA_SQL = `
 create table if not exists events (
   id uuid primary key default gen_random_uuid(),
@@ -17,6 +20,7 @@ create table if not exists events (
   closed_at timestamptz,
   clock_offset_seconds int not null default 0,
   dashboard_token text not null unique,
+  ref_code text,
   email_mode text not null default 'dry_run',
   actual_attendance int,
   warnings jsonb not null default '[]'::jsonb,

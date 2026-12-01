@@ -7,6 +7,7 @@ import { audit } from "./audit";
 
 export interface CreatedEvent {
   pk: string;
+  refCode: string;
   dashboardToken: string;
   startedAt: Date;
   closesAt: Date;
@@ -27,13 +28,14 @@ export async function createEvent(
 ): Promise<CreatedEvent> {
   return sql.tx(async (tx) => {
     const token = randomBytes(18).toString("base64url");
+    const refCode = randomBytes(6).toString("hex").slice(0, 5); // short per-event reference carried in guest email subjects
     const closesAt = addMinutes(opts.now, event.rsvpWindowMinutes);
     const [row] = await tx.query<{ id: string }>(
       `insert into events (event_id, event_name, venue_capacity, host_email, caterer_email, reminder_gap_minutes, rsvp_window_minutes,
-         started_at, closes_at, dashboard_token, email_mode, warnings)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb) returning id`,
+         started_at, closes_at, dashboard_token, email_mode, warnings, ref_code)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13) returning id`,
       [event.eventId, event.eventName, event.venueCapacity, event.hostEmail, event.catererEmail, event.reminderGapMinutes, event.rsvpWindowMinutes,
-        opts.now, closesAt, token, opts.emailMode, JSON.stringify(opts.warnings ?? [])],
+        opts.now, closesAt, token, opts.emailMode, JSON.stringify(opts.warnings ?? []), refCode],
     );
     const pk = row!.id;
 
@@ -52,6 +54,6 @@ export async function createEvent(
     actions.push([pk, null, "window_close", 1, closesAt]);
     await bulkInsert(tx, "scheduled_actions", ["event_pk", "guest_pk", "type", "sequence", "due_at"], actions);
     await audit(tx, pk, "info", "event_created", `Event ${event.eventId} created with ${guests.length} guests; window closes ${closesAt.toISOString()}.`);
-    return { pk, dashboardToken: token, startedAt: opts.now, closesAt };
+    return { pk, refCode, dashboardToken: token, startedAt: opts.now, closesAt };
   });
 }

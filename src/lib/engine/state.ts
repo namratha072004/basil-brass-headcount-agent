@@ -7,7 +7,7 @@ import { queueMail } from "./outbox";
 
 export interface EventRow {
   id: string; event_id: string; event_name: string; venue_capacity: number; host_email: string; caterer_email: string | null;
-  status: string; started_at: Date; closes_at: Date; clock_offset_seconds: number; dashboard_token: string; email_mode: "dry_run" | "live";
+  status: string; ref_code: string | null; started_at: Date; closes_at: Date; clock_offset_seconds: number; dashboard_token: string; email_mode: "dry_run" | "live";
 }
 export const getEvent = async (sql: Sql, pk: string) => (await sql.query<EventRow>("select * from events where id = $1", [pk]))[0];
 
@@ -34,7 +34,7 @@ export async function applyAllocation(sql: Sql, ev: EventRow, closed: boolean): 
     let notice: string = row.notice;
     const dry = ev.email_mode === "dry_run";
     if (row.reply_status === "coming") {
-      const send = (kind: any, mail: T.Mail, seq = 1) => queueMail(sql, { eventPk: ev.id, guestPk: row.id, kind, sequence: seq, to: row.email, subject: mail.subject, body: mail.body, dryRun: dry });
+      const send = (kind: any, mail: T.Mail, seq = 1) => queueMail(sql, { eventPk: ev.id, guestPk: row.id, kind, sequence: seq, to: row.email, subject: T.withRef(mail.subject, ev.ref_code), body: mail.body, dryRun: dry });
       if (notice === "none") {
         if (r.seatsGiven > 0 && r.waitlistedPlusOnes > 0) { await send("waitlist_partial", T.waitlistPartial({ ...base, guestName: row.name, waitlisted: r.waitlistedPlusOnes })); notice = "partial"; }
         else if (r.seatsGiven > 0) { await send("seat_confirmed", T.seatConfirmed({ ...base, guestName: row.name, seats: r.seatsGiven, vipExtra: r.vipExtraPlusOnes })); notice = "confirmed"; }

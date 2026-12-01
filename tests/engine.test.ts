@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { at, finalOf, guestMails, mails, P, reply, setup } from "./engine-helpers";
+import { processInbound, storeInbound } from "../src/lib/engine/replies";
 import { handleUpload } from "../src/lib/engine/upload";
 import { createTestDb } from "../src/lib/db";
 import { makeWorkbook } from "./helpers";
@@ -339,4 +340,38 @@ describe("case ceiling: 120 guests (found by the external test run: the upload t
     const keys = (await mails(w)).map((m) => m.idempotency_key);
     expect(new Set(keys).size).toBe(keys.length);
   }, 60000);
+});
+
+describe("C4: the same file uploaded several times never mixes events (found by the external run: replies were ambiguous)", () => {
+  async function twice() {
+    const w = await setup({ guests: guests(2), event: ev(10), replies: { "yes alone": P({ attendance: "coming", plus_ones: 0, people: [{ diet: "veg", allergy: null }] }) } });
+    const r2 = await handleUpload(w.sql, makeWorkbook({ guests: guests(2), event: ev(10) }), { now: w.t0, emailMode: "dry_run" });
+    const evs = await w.sql.query<any>("select * from events order by created_at");
+    return { w, e1: evs[0], e2: evs[1], r2 };
+  }
+  it("the Simulate form applies a reply to exactly the selected guest of exactly that event", async () => {
+    const { w, e1, e2 } = await twice();
+    const { simulateReply } = await import("../src/lib/engine/host");
+    const g2 = (await w.sql.query<any>("select id from guests where event_pk = $1 and guest_id = 'G001'", [e2.id]))[0].id;
+    await simulateReply(w.sql, w.reader, e2, g2, "yes alone", w.t0);
+    const st = await w.sql.query<any>("select event_pk, reply_status from guests where guest_id = 'G001'");
+    expect(st.find((x) => x.event_pk === e2.id).reply_status).toBe("coming");
+    expect(st.find((x) => x.event_pk === e1.id).reply_status).toBe("no_reply"); // the other upload is untouched
+    expect((await w.sql.query<any>("select count(*)::int n from host_review_queue"))[0].n).toBe(0);
+  });
+  it("an email reply carrying the event reference routes to the right event; one without it is NOT guessed (host review)", async () => {
+    const { w, e1, e2 } = await twice();
+    const inv = (await w.sql.query<any>("select subject from outbox where event_pk = $1 and kind = 'invite' limit 1", [e2.id]))[0].subject;
+    expect(inv).toMatch(/^\[EV-01\] .* \(ref [a-z0-9]{5}\)$/); // still starts with the event tag (case rule 12)
+    const id1 = await storeInbound(w.sql, { from: E("1"), subject: "Re: " + inv, body: "yes alone", receivedAt: new Date(w.t0.getTime() + 60_000) });
+    await processInbound({ sql: w.sql, reader: w.reader }, id1!);
+    const st = await w.sql.query<any>("select event_pk, reply_status from guests where guest_id = 'G001'");
+    expect(st.find((x) => x.event_pk === e2.id).reply_status).toBe("coming");
+    expect(st.find((x) => x.event_pk === e1.id).reply_status).toBe("no_reply");
+    const id2 = await storeInbound(w.sql, { from: E("1"), subject: "Re: [EV-01] You are invited", body: "yes alone", receivedAt: new Date(w.t0.getTime() + 90_000) });
+    expect(await processInbound({ sql: w.sql, reader: w.reader }, id2!)).toBe("ambiguous");
+    const rq = await w.sql.query<any>("select event_pk, reason from host_review_queue");
+    expect(rq.map((x) => x.reason)).toEqual(["ambiguous reply", "ambiguous reply"]);
+    expect(new Set(rq.map((x) => x.event_pk))).toEqual(new Set([e1.id, e2.id])); // both candidate events get it
+  });
 });

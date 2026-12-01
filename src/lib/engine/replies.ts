@@ -50,10 +50,20 @@ export async function storeInbound(sql: Sql, m: InboundInput): Promise<string | 
   return r[0]?.id ?? null;
 }
 
-type Match = { kind: "ok"; guest: any; event: any } | { kind: "none"; eventPk: string | null; reason: string; replyKind: "unmatched" | "ambiguous" };
+type Match = { kind: "ok"; guest: any; event: any } | { kind: "none"; eventPk: string | null; reason: string; replyKind: "unmatched" | "ambiguous"; candidates?: { eventPk: string; guestPk: string }[] };
+
+export const extractRef = (subject: string) => /\(ref ([a-z0-9]{5})\)/i.exec(subject)?.[1]?.toLowerCase() ?? null;
 
 export async function matchReply(sql: Sql, fromAddr: string, subject: string): Promise<Match> {
   const prefix = extractEventId(subject);
+  const ref = extractRef(subject);
+  if (ref) {
+    // the reference we put in every guest email: it identifies ONE event, even if the same file was uploaded twice
+    const one = await sql.query<any>(
+      `select g.*, e.id as e_pk from guests g join guest_contacts c on c.guest_pk = g.id join events e on e.id = g.event_pk
+        where lower(c.email) = $1 and e.ref_code = $2 and e.status in ('running','closed','approved')`, [fromAddr, ref]);
+    if (one.length === 1) return { kind: "ok", guest: one[0], event: await getEvent(sql, one[0].e_pk) };
+  }
   const rows = await sql.query<any>(
     `select g.*, e.id as e_pk, e.status as e_status, e.event_id as e_event_id from guests g
        join guest_contacts c on c.guest_pk = g.id join events e on e.id = g.event_pk
@@ -64,7 +74,7 @@ export async function matchReply(sql: Sql, fromAddr: string, subject: string): P
     if (running.length >= 1) cand = running;
   }
   if (cand.length === 1) return { kind: "ok", guest: cand[0], event: await getEvent(sql, cand[0].e_pk) };
-  if (cand.length > 1) return { kind: "none", eventPk: null, reason: `ambiguous: this address matches ${cand.length} guest records (O16)`, replyKind: "ambiguous" };
+  if (cand.length > 1) return { kind: "none", eventPk: null, reason: `ambiguous: this address matches ${cand.length} guest records in running or finished events (O16)`, replyKind: "ambiguous", candidates: cand.map((c: any) => ({ eventPk: c.e_pk, guestPk: c.id })) };
   let eventPk: string | null = null;
   if (prefix) {
     const e = await sql.query<any>("select id from events where lower(event_id) = lower($1) and status in ('running','closed','approved') order by created_at desc limit 1", [prefix]);
@@ -78,14 +88,19 @@ const sameDiet = (a: Person[], b: Person[]) => JSON.stringify(a.map((p) => [p.di
 export interface ProcessDeps { sql: Sql; reader: Reader }
 
 /** Process ONE stored inbound reply. Safe to call twice (second call does nothing). */
-export async function processInbound(deps: ProcessDeps, replyId: string): Promise<string> {
+export async function processInbound(deps: ProcessDeps, replyId: string, opts: { guestPk?: string } = {}): Promise<string> {
   const { sql, reader } = deps;
   const [rep] = await sql.query<any>("select * from inbound_replies where id = $1", [replyId]);
   if (!rep || rep.processed) return "already_processed";
 
   // ---- rules first (no AI): bounce / auto-reply / matching
   const mailKind = classifyMail(rep.from_address, rep.subject, rep.body);
-  const m = await matchReply(sql, rep.from_address, rep.subject);
+  let m: Match;
+  if (opts.guestPk) {
+    // dry_run Simulate: the form already names the exact guest, so no address matching is needed (and none can be ambiguous)
+    const [g] = await sql.query<any>("select * from guests where id = $1", [opts.guestPk]);
+    m = g ? { kind: "ok", guest: g, event: await getEvent(sql, g.event_pk) } : { kind: "none", eventPk: null, reason: "unknown guest", replyKind: "unmatched" };
+  } else m = await matchReply(sql, rep.from_address, rep.subject);
   if (mailKind !== "normal") {
     let evPk: string | null = m.kind === "ok" ? m.event.id : m.eventPk;
     let guestPk: string | null = m.kind === "ok" ? m.guest.id : null;
@@ -106,6 +121,8 @@ export async function processInbound(deps: ProcessDeps, replyId: string): Promis
   if (m.kind === "none") {
     await sql.query("update inbound_replies set event_pk = $2 where id = $1", [replyId, m.eventPk]);
     if (m.eventPk) await review(sql, m.eventPk, null, replyId, m.replyKind === "ambiguous" ? "ambiguous reply" : "unknown sender", m.reason);
+    // an ambiguous reply could belong to several events: every one of them gets the review item, nothing is guessed
+    for (const c of m.candidates ?? []) await review(sql, c.eventPk, c.guestPk, replyId, "ambiguous reply", m.reason);
     await audit(sql, m.eventPk, "warn", m.replyKind, m.reason, { from: rep.from_address, subject: rep.subject });
     await finish(sql, replyId, m.replyKind, "needs_review");
     return m.replyKind;
@@ -184,7 +201,7 @@ async function applyParsed(sql: Sql, event: any, guest: any, rep: any, p: Parsed
         if (g.clarify_sent < MAX_CLARIFY) {
           await tx.query("update guests set reply_status='unclear', clarify_sent = clarify_sent + 1 where id=$1", [guest.id]);
           const mail = T.clarify({ eventId: event.event_id, eventName: event.event_name, guestName: contact.name });
-          await queueMail(tx, { eventPk: event.id, guestPk: guest.id, kind: "clarify", to: contact.email, subject: mail.subject, body: mail.body, dryRun: dry });
+          await queueMail(tx, { eventPk: event.id, guestPk: guest.id, kind: "clarify", to: contact.email, subject: T.withRef(mail.subject, event.ref_code), body: mail.body, dryRun: dry });
           outcome = "clarify_sent";
         } else {
           await tx.query("update guests set reply_status='unclear' where id=$1", [guest.id]);

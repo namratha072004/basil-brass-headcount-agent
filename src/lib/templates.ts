@@ -8,6 +8,8 @@ export interface Mail {
 }
 
 export const subjectFor = (eventId: string, rest: string) => `[${eventId}] ${rest}`;
+/** Guest emails carry a short per-event reference after the [EV-xx] tag, so a reply always routes to exactly the right event even when the same file is uploaded twice. */
+export const withRef = (subject: string, ref?: string | null) => (ref ? `${subject} (ref ${ref})` : subject);
 
 export function finalHeadcount(p: {
   eventId: string;
