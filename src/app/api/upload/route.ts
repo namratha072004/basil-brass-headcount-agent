@@ -4,6 +4,7 @@ import { emailMode, getAdapter } from "@/lib/email";
 import { handleUpload } from "@/lib/engine/upload";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 const MAX_BYTES = 2_000_000;
 
 export async function POST(req: Request) {

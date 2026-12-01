@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { Sql } from "../db/sql";
 import { MAX_REMINDERS } from "../config";
 import type { EventInput, GuestInput } from "../intake/validate";
+import { bulkInsert } from "../db/bulk";
 import { audit } from "./audit";
 
 export class EventAlreadyRunningError extends Error {
@@ -53,18 +54,20 @@ export async function createEvent(
     );
     const pk = row!.id;
 
-    for (const [i, g] of guests.entries()) {
-      const [gr] = await tx.query<{ id: string }>("insert into guests (event_pk, guest_id, vip, position) values ($1,$2,$3,$4) returning id", [pk, g.guestId, g.vip, i]);
-      await tx.query("insert into guest_contacts (guest_pk, name, email) values ($1,$2,$3)", [gr!.id, g.name, g.email]);
-      // O11: reminder n is due n gaps after the first email; only reminders strictly before close are scheduled.
+    // Set-based inserts: a 120-guest file must not need hundreds of sequential round trips (found by the external test run: it timed out).
+    const gRows = await bulkInsert(tx, "guests", ["event_pk", "guest_id", "vip", "position"], guests.map((g, i) => [pk, g.guestId, g.vip, i]), "returning id, guest_id");
+    const idOf = new Map<string, string>(gRows.map((r: any) => [r.guest_id as string, r.id as string]));
+    await bulkInsert(tx, "guest_contacts", ["guest_pk", "name", "email"], guests.map((g) => [idOf.get(g.guestId), g.name, g.email]));
+    // O11: reminder n is due n gaps after the first email; only reminders strictly before close are scheduled.
+    const actions: unknown[][] = [];
+    for (const g of guests) {
       for (let n = 1; n <= MAX_REMINDERS; n++) {
         const due = addMinutes(opts.now, n * event.reminderGapMinutes);
-        if (due.getTime() < closesAt.getTime()) {
-          await tx.query("insert into scheduled_actions (event_pk, guest_pk, type, sequence, due_at) values ($1,$2,'reminder',$3,$4)", [pk, gr!.id, n, due]);
-        }
+        if (due.getTime() < closesAt.getTime()) actions.push([pk, idOf.get(g.guestId), "reminder", n, due]);
       }
     }
-    await tx.query("insert into scheduled_actions (event_pk, guest_pk, type, sequence, due_at) values ($1,null,'window_close',1,$2)", [pk, closesAt]);
+    actions.push([pk, null, "window_close", 1, closesAt]);
+    await bulkInsert(tx, "scheduled_actions", ["event_pk", "guest_pk", "type", "sequence", "due_at"], actions);
     await audit(tx, pk, "info", "event_created", `Event ${event.eventId} created with ${guests.length} guests; window closes ${closesAt.toISOString()}.`);
     return { pk, dashboardToken: token, startedAt: opts.now, closesAt };
   });

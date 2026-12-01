@@ -45,9 +45,12 @@ export async function applyAllocation(sql: Sql, ev: EventRow, closed: boolean): 
         notice = r.waitlistedPlusOnes > 0 ? "partial" : "confirmed";
       }
     }
-    await sql.query(
-      "update guests set seat_status=$2, seats_given=$3, waitlisted_plus_ones=$4, vip_extra_plus_ones=$5, seats_told=$6, notice=$7 where id=$1",
-      [row.id, r.seatStatus, r.seatsGiven, r.waitlistedPlusOnes, r.vipExtraPlusOnes, r.seatsGiven, notice],
-    );
+    // write only what changed (most guests do not change on any given reply)
+    if (row.seat_status !== r.seatStatus || row.seats_given !== r.seatsGiven || row.waitlisted_plus_ones !== r.waitlistedPlusOnes || row.vip_extra_plus_ones !== r.vipExtraPlusOnes || row.seats_told !== r.seatsGiven || row.notice !== notice) {
+      await sql.query(
+        "update guests set seat_status=$2, seats_given=$3, waitlisted_plus_ones=$4, vip_extra_plus_ones=$5, seats_told=$6, notice=$7 where id=$1",
+        [row.id, r.seatStatus, r.seatsGiven, r.waitlistedPlusOnes, r.vipExtraPlusOnes, r.seatsGiven, notice],
+      );
+    }
   }
 }

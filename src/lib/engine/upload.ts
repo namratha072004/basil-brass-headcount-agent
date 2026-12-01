@@ -3,6 +3,7 @@ import type { Sql } from "../db/sql";
 import { dryRunAdapter, type EmailAdapter } from "../email/adapter";
 import { parseWorkbook, validateIntake, type IntakeResult } from "../intake/validate";
 import * as T from "../templates";
+import { bulkInsert } from "../db/bulk";
 import { audit } from "./audit";
 import { baseUrl } from "./close";
 import { createEvent, EventAlreadyRunningError } from "./createEvent";
@@ -60,10 +61,12 @@ export async function handleUpload(
   }
   // Every guest is emailed ONCE at the start (case rule 2). Queued first, then drained (live drains over a few ticks).
   const guestRows = await sql.query<any>("select g.id, c.name, c.email from guests g join guest_contacts c on c.guest_pk = g.id where g.event_pk = $1 order by g.position", [created.pk]);
-  for (const g of guestRows) {
-    const mail = T.invite({ eventId: result.event.eventId, eventName: result.event.eventName, guestName: g.name });
-    await queueMail(sql, { eventPk: created.pk, guestPk: g.id, kind: "invite", to: g.email, subject: mail.subject, body: mail.body, dryRun: dry });
-  }
-  await flushOutbox(sql, { dry_run: dryRunAdapter, live: opts.live }, 500);
+  // One set-based insert (same idempotency key as queueMail: event, guest, kind, sequence). Nobody is on a do-not-contact list at the start.
+  const ev = result.event;
+  await bulkInsert(sql, "outbox", ["event_pk", "guest_pk", "kind", "sequence", "to_address", "subject", "body", "dry_run", "idempotency_key"],
+    guestRows.map((g: any) => { const m = T.invite({ eventId: ev.eventId, eventName: ev.eventName, guestName: g.name }); return [created.pk, g.id, "invite", 1, g.email, m.subject, m.body, dry, `${created.pk}:${g.id}:invite:1`]; }),
+    "on conflict (idempotency_key) do nothing");
+  // demo: one set-based statement marks them all sent. live: send the first batch now (Gmail allows about 60 a minute); ticks drain the rest.
+  await flushOutbox(sql, { dry_run: dryRunAdapter, live: opts.live }, dry ? 500 : 30);
   return { ok: true, errors: [], warnings: result.warnings, hostNotified: false, eventPk: created.pk, dashboardUrl: `${baseUrl()}/e/${created.dashboardToken}` };
 }

@@ -4,10 +4,11 @@ import type { Sql } from "../db/sql";
 import { dryRunAdapter, type EmailAdapter } from "../email/adapter";
 import type { Reader } from "../reader/types";
 import * as T from "../templates";
+import { bulkInsert } from "../db/bulk";
 import { audit } from "./audit";
 import { effectiveNow } from "./clock";
 import { closeEvent } from "./close";
-import { flushOutbox, queueMail } from "./outbox";
+import { flushOutbox } from "./outbox";
 import { processInbound, storeInbound } from "./replies";
 
 export interface TickDeps { sql: Sql; reader: Reader; now: Date; live?: () => Promise<EmailAdapter> }
@@ -33,17 +34,24 @@ export async function tickEvent(deps: TickDeps, eventPk: string): Promise<{ repl
 
   // 2) due reminders (state gates: still silent, not on the do-not-contact list, under the cap)
   let reminders = 0;
-  const due = await sql.query<any>("select * from scheduled_actions where event_pk = $1 and type = 'reminder' and not done and due_at <= $2 order by due_at, sequence", [eventPk, eff]);
-  for (const a of due) {
-    await sql.tx(async (tx) => {
-      const claimed = await tx.query("update scheduled_actions set done = true, done_at = now() where id = $1 and not done returning id", [a.id]);
-      if (!claimed.length) return;
-      const [g] = await tx.query<any>("select g.*, c.name, c.email from guests g join guest_contacts c on c.guest_pk = g.id where g.id = $1 for update", [a.guest_pk]);
-      const blocked = await tx.query("select 1 from do_not_contact where guest_pk = $1", [a.guest_pk]);
-      if (!g || g.reply_status !== "no_reply" || blocked.length || g.reminders_sent >= MAX_REMINDERS || g.reminders_sent >= a.sequence) return;
-      const mail = T.reminder({ eventId: ev.event_id, eventName: ev.event_name, guestName: g.name, n: a.sequence });
-      const q = await queueMail(tx, { eventPk, guestPk: g.id, kind: "reminder", sequence: a.sequence, to: g.email, subject: mail.subject, body: mail.body, dryRun: ev.email_mode === "dry_run" });
-      if (q) { await tx.query("update guests set reminders_sent = reminders_sent + 1 where id = $1", [g.id]); reminders++; }
+  // Set-based (a 120-guest event must not need hundreds of sequential queries): claim all due reminders at once, then one lookup + one bulk insert.
+  const claimed = await sql.query<{ guest_pk: string; sequence: number }>("update scheduled_actions set done = true, done_at = now() where event_pk = $1 and type = 'reminder' and not done and due_at <= $2 returning guest_pk, sequence", [eventPk, eff]);
+  if (claimed.length) {
+    reminders = await sql.tx(async (tx) => {
+      const gs = await tx.query<any>("select g.id, g.reply_status, g.reminders_sent, c.name, c.email, exists (select 1 from do_not_contact d where d.guest_pk = g.id) as dnc from guests g join guest_contacts c on c.guest_pk = g.id where g.event_pk = $1", [eventPk]);
+      const byId = new Map(gs.map((g) => [g.id as string, g]));
+      const rows: unknown[][] = [];
+      for (const a of claimed) {
+        const g = byId.get(a.guest_pk);
+        // state gates: still silent, not on the do-not-contact list, under the cap, and this is the next reminder in line
+        if (!g || g.reply_status !== "no_reply" || g.dnc || g.reminders_sent >= MAX_REMINDERS || g.reminders_sent >= a.sequence) continue;
+        const m = T.reminder({ eventId: ev.event_id, eventName: ev.event_name, guestName: g.name, n: a.sequence });
+        rows.push([eventPk, g.id, "reminder", a.sequence, g.email, m.subject, m.body, ev.email_mode === "dry_run", `${eventPk}:${g.id}:reminder:${a.sequence}`]);
+      }
+      const ins = await bulkInsert(tx, "outbox", ["event_pk", "guest_pk", "kind", "sequence", "to_address", "subject", "body", "dry_run", "idempotency_key"], rows, "on conflict (idempotency_key) do nothing returning guest_pk");
+      const ids = [...new Set(ins.map((r: any) => String(r.guest_pk)))].filter((x) => /^[0-9a-f-]{36}$/i.test(x));
+      if (ids.length) await tx.query(`update guests set reminders_sent = reminders_sent + 1 where id in (${ids.map((x) => `'${x}'`).join(",")})`);
+      return ins.length;
     });
   }
 

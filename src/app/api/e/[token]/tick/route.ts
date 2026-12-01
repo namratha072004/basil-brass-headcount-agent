@@ -6,6 +6,7 @@ import { tick } from "@/lib/engine/tick";
 import { getReader } from "@/lib/reader";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 /** Safety net (ADR 0003): the open event page asks for a tick. Needs the unguessable dashboard token; idempotent. */
 export async function POST(_req: Request, ctx: { params: Promise<{ token: string }> }) {

@@ -322,3 +322,18 @@ describe("messy mail, late replies, changed minds, reader failure (O6, O9, O12, 
   });
 });
 
+
+describe("case ceiling: 120 guests (found by the external test run: the upload timed out)", () => {
+  it("120 guests: 120 invites, 240 reminders at the right times, close works, all via set-based queries", async () => {
+    const many = Array.from({ length: 120 }, (_, i) => [`G${i + 1}`, `Guest ${i}`, `g${i + 1}@x.com`, i < 10 ? "Yes" : "No"]);
+    const w = await setup({ guests: many, event: ev(100) });
+    expect((await mails(w, "and kind='invite'")).length).toBe(120);
+    await at(w, 15); await at(w, 30);
+    expect((await mails(w, "and kind='reminder'")).length).toBe(240);
+    await at(w, 45);
+    expect((await mails(w, "and kind='escalation'")).length).toBe(10); // 10 silent VIPs
+    expect(lines(await finalOf(w)).length).toBe(120);
+    const keys = (await mails(w)).map((m) => m.idempotency_key);
+    expect(new Set(keys).size).toBe(keys.length);
+  }, 60000);
+});

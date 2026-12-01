@@ -53,7 +53,14 @@ export interface FlushResult {
 
 export async function flushOutbox(sql: Sql, adapters: { dry_run: EmailAdapter; live?: () => Promise<EmailAdapter> }, limit: number): Promise<FlushResult> {
   const out: FlushResult = { sent: 0, suppressed: 0, failed: 0 };
-  const rows = await sql.query<any>("select * from outbox where status = 'queued' order by created_at, id limit $1", [limit]);
+  // dry_run rows are never really sent, so two set-based statements replace one round trip per row.
+  // The do-not-contact check still runs first (case rule 4).
+  const gk = GUEST_KINDS.map((k) => `'${k}'`).join(",");
+  const sup = await sql.query(`update outbox set status = 'suppressed', error = 'guest is on the do-not-contact list' where status = 'queued' and dry_run and guest_pk is not null and kind in (${gk}) and exists (select 1 from do_not_contact d where d.guest_pk = outbox.guest_pk) returning id`);
+  out.suppressed += sup.length;
+  const sentDry = await sql.query("update outbox set status = 'sent', sent_at = now(), error = null where status = 'queued' and dry_run returning id");
+  out.sent += sentDry.length;
+  const rows = await sql.query<any>("select * from outbox where status = 'queued' and not dry_run order by created_at, id limit $1", [limit]);
   for (const row of rows) {
     // claim the row so two overlapping ticks cannot both send it
     const claimed = await sql.query(
