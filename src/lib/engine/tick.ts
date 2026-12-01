@@ -31,11 +31,15 @@ export async function tickEvent(deps: TickDeps, eventPk: string): Promise<{ repl
   const pending = await sql.query<{ id: string }>(
     "select id from inbound_replies where not processed and (event_pk = $1 or event_pk is null) order by received_at, created_at limit $2", [eventPk, TICK_LIMITS.repliesPerTick]);
   for (const r of pending) { await processInbound({ sql, reader: deps.reader }, r.id); replies++; }
+  // Send the guest's follow-up (seat confirmed, clarify, waitlist) right away, not at the end of the tick.
+  if (replies) await flushOutbox(sql, { dry_run: dryRunAdapter, live: deps.live }, TICK_LIMITS.sendsPerTick * 2);
 
   // 2) due reminders (state gates: still silent, not on the do-not-contact list, under the cap)
   let reminders = 0;
   // Set-based (a 120-guest event must not need hundreds of sequential queries): claim all due reminders at once, then one lookup + one bulk insert.
-  const claimed = await sql.query<{ guest_pk: string; sequence: number }>("update scheduled_actions set done = true, done_at = now() where event_pk = $1 and type = 'reminder' and not done and due_at <= $2 returning guest_pk, sequence", [eventPk, eff]);
+  // ONE reminder per guest per tick: the lowest due one. A late tick must never send reminder 1 and 2 together.
+  const claimed = await sql.query<{ guest_pk: string; sequence: number }>(`update scheduled_actions set done = true, done_at = now() where id in (
+      select distinct on (guest_pk) id from scheduled_actions where event_pk = $1 and type = 'reminder' and not done and due_at <= $2 order by guest_pk, sequence) returning guest_pk, sequence`, [eventPk, eff]);
   if (claimed.length) {
     reminders = await sql.tx(async (tx) => {
       const gs = await tx.query<any>("select g.id, g.reply_status, g.reminders_sent, c.name, c.email, exists (select 1 from do_not_contact d where d.guest_pk = g.id) as dnc from guests g join guest_contacts c on c.guest_pk = g.id where g.event_pk = $1", [eventPk]);
@@ -50,7 +54,13 @@ export async function tickEvent(deps: TickDeps, eventPk: string): Promise<{ repl
       }
       const ins = await bulkInsert(tx, "outbox", ["event_pk", "guest_pk", "kind", "sequence", "to_address", "subject", "body", "dry_run", "idempotency_key"], rows, "on conflict (idempotency_key) do nothing returning guest_pk");
       const ids = [...new Set(ins.map((r: any) => String(r.guest_pk)))].filter((x) => /^[0-9a-f-]{36}$/i.test(x));
-      if (ids.length) await tx.query(`update guests set reminders_sent = reminders_sent + 1 where id in (${ids.map((x) => `'${x}'`).join(",")})`);
+      if (ids.length) {
+        const list = ids.map((x) => `'${x}'`).join(",");
+        await tx.query(`update guests set reminders_sent = reminders_sent + 1 where id in (${list})`);
+        // keep a full gap between two emails to the same guest, even when this one went out late; drop what no longer fits before the close
+        await tx.query(`update scheduled_actions set due_at = greatest(due_at, $2::timestamptz + ($3 * interval '1 minute')) where event_pk = $1 and type = 'reminder' and not done and guest_pk in (${list})`, [eventPk, eff, ev.reminder_gap_minutes]);
+        await tx.query(`update scheduled_actions set done = true, done_at = now() where event_pk = $1 and type = 'reminder' and not done and due_at >= $2`, [eventPk, ev.closes_at]);
+      }
       return ins.length;
     });
   }

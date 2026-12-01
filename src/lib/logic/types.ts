@@ -13,6 +13,8 @@ export interface AllocGuest {
   guestId: string;
   vip: boolean;
   replyStatus: ReplyStatus;
+  /** VIP only: extra seats (beyond the two reserved) the HOST has allowed for this VIP's plus-ones. Default 0 (D4). */
+  extraAllowed?: number;
   /** plus-ones the guest asked to bring (0 when none or not stated) */
   plusOnes: number;
   /** diets: index 0 is the guest, then plus-ones in order; may be shorter than 1 + plusOnes */

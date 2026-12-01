@@ -5,7 +5,7 @@ import { getDb } from "@/lib/db";
 import { getAdapter } from "@/lib/email";
 import { approveHeadcount, setHold } from "@/lib/engine/approve";
 import { advanceClock } from "@/lib/engine/clock";
-import { eventByToken, resolveEscalation, resolveReview, setActualAttendance, simulateReply, stopEvent } from "@/lib/engine/host";
+import { decideVipExtra, eventByToken, resolveEscalation, resolveReview, setActualAttendance, simulateReply, stopEvent } from "@/lib/engine/host";
 import { parseSettings, updateSettings } from "@/lib/engine/settings";
 import { tick } from "@/lib/engine/tick";
 import { getReader } from "@/lib/reader";
@@ -73,4 +73,11 @@ export async function settingsAction(fd: FormData) {
   if (res.ok) await tick({ sql, reader: getReader(sql), now: new Date(), live: () => getAdapter("live") });
   const q = res.ok ? `saved=${encodeURIComponent(res.changed.join("; ") || "nothing changed")}` : `err=${encodeURIComponent(res.errors.join(" "))}`;
   revalidatePath(`/e/${token}`); redirect(`/e/${token}?tab=settings&${q}`);
+}
+
+export async function vipExtraAction(fd: FormData) {
+  const token = String(fd.get("token")); const { sql, ev } = await need(token);
+  const choice = fd.get("choice") === "allow" ? "allow" : "keep";
+  const res = await decideVipExtra(sql, ev, String(fd.get("guest")), choice);
+  revalidatePath(`/e/${token}`); redirect(`/e/${token}?tab=alerts&${res.ok ? "saved" : "err"}=${encodeURIComponent(res.message)}`);
 }

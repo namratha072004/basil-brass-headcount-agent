@@ -19,7 +19,7 @@ export async function loadGuests(sql: Sql, eventPk: string) {
 
 export function toAlloc(rows: any[]): AllocGuest[] {
   return rows.map((r, i) => ({
-    guestId: r.guest_id, vip: r.vip, replyStatus: r.reply_status, plusOnes: r.plus_ones,
+    guestId: r.guest_id, vip: r.vip, replyStatus: r.reply_status, plusOnes: r.plus_ones, extraAllowed: r.host_extra_allowed ?? 0,
     people: (r.people ?? []) as Person[], replyTime: r.reply_time ? new Date(r.reply_time) : null, order: i,
   }));
 }
@@ -44,6 +44,12 @@ export async function applyAllocation(sql: Sql, ev: EventRow, closed: boolean): 
         await send("moved_up", T.movedUp({ ...base, guestName: row.name, onlyPlusOnes: row.seats_told > 0, seats: r.seatsGiven }), n + 1);
         notice = r.waitlistedPlusOnes > 0 ? "partial" : "confirmed";
       }
+    }
+    // Host call (D4): a VIP asked for more than one plus-one. Tell the host right away, once per count, with what they can do.
+    if (row.vip && r.vipExtraPlusOnes > 0 && !row.host_extra_decided) {
+      const mail = T.vipExtraDecision({ eventId: ev.event_id, eventName: ev.event_name, guestId: row.guest_id, guestName: row.name, extra: r.vipExtraPlusOnes, seated: r.seatsGiven,
+        dashboardUrl: `${(process.env.APP_BASE_URL || "http://localhost:3000").replace(/\/$/, "")}/e/${ev.dashboard_token}?tab=alerts` });
+      await queueMail(sql, { eventPk: ev.id, guestPk: null, keySuffix: row.guest_id, kind: "host_decision", sequence: r.vipExtraPlusOnes, to: ev.host_email, subject: T.withRef(mail.subject, ev.ref_code), body: mail.body, dryRun: ev.email_mode === "dry_run" });
     }
     // write only what changed (most guests do not change on any given reply)
     if (row.seat_status !== r.seatStatus || row.seats_given !== r.seatsGiven || row.waitlisted_plus_ones !== r.waitlistedPlusOnes || row.vip_extra_plus_ones !== r.vipExtraPlusOnes || row.seats_told !== r.seatsGiven || row.notice !== notice) {

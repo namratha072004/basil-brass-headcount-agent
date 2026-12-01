@@ -33,3 +33,28 @@ export async function stopEvent(sql: Sql, eventPk: string) {
   await sql.query("update outbox set status = 'suppressed', error = 'event stopped by host' where event_pk = $1 and status = 'queued'", [eventPk]);
   await audit(sql, eventPk, "warn", "event_stopped", "Host stopped the event: timers cancelled, queued emails suppressed.");
 }
+
+/** Host call on a VIP who asked for extra guests: "allow" the extras (if the venue has room and nobody loses a confirmed seat) or "keep" VIP + 1. */
+export async function decideVipExtra(sql: Sql, ev: any, guestPk: string, choice: "allow" | "keep"): Promise<{ ok: boolean; message: string }> {
+  const { allocateSeats } = await import("../logic/seating");
+  const { applyAllocation, loadGuests, toAlloc } = await import("./state");
+  if (ev.status !== "running") return { ok: false, message: "The RSVP window is closed, so this can no longer be changed." };
+  const rows = await loadGuests(sql, ev.id);
+  const g: any = rows.find((r: any) => r.id === guestPk);
+  if (!g || !g.vip || g.reply_status !== "coming") return { ok: false, message: "That guest is not a confirmed VIP." };
+  const extraAsked = Math.max(0, g.plus_ones - 1);
+  if (extraAsked === 0) return { ok: false, message: "This VIP did not ask for extra guests." };
+  const allow = choice === "allow" ? extraAsked : 0;
+  const trial = rows.map((r: any) => (r.id === guestPk ? { ...r, host_extra_allowed: allow } : r));
+  let next;
+  try { next = allocateSeats(toAlloc(trial), ev.venue_capacity, false).results; } catch { return { ok: false, message: "The venue has no room for the extra guests." }; }
+  const vipCount = rows.filter((r: any) => r.vip).length;
+  const extraTotal = rows.filter((r: any) => r.vip).reduce((n: number, r: any) => n + Math.max(0, (next.find((x) => x.guestId === r.guest_id)?.seatsGiven ?? 0) - 2), 0);
+  if (ev.venue_capacity - 2 * vipCount - extraTotal < 0) return { ok: false, message: "The venue has no room: every VIP keeps two reserved seats, and allowing this would use another VIP's seats." };
+  const lost = rows.filter((r: any) => (next.find((x) => x.guestId === r.guest_id)?.seatsGiven ?? 0) < r.seats_given).map((r: any) => r.guest_id);
+  if (lost.length) return { ok: false, message: `Not enough room: allowing this would take a confirmed seat from ${lost.join(", ")}. Raise the venue capacity in Settings first.` };
+  await sql.query("update guests set host_extra_allowed = $2, host_extra_decided = true where id = $1", [guestPk, allow]);
+  await audit(sql, ev.id, "info", "vip_extra_decided", `${g.guest_id}: host ${choice === "allow" ? `allowed ${allow} extra guest(s)` : "kept VIP + one plus-one"}.`);
+  await applyAllocation(sql, ev, false);
+  return { ok: true, message: choice === "allow" ? `Allowed ${allow} extra guest${allow > 1 ? "s" : ""} for ${g.guest_id}. The headcount now includes them.` : `Kept ${g.guest_id} at VIP + one plus-one. Please contact the guest yourself.` };
+}

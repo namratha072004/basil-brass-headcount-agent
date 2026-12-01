@@ -6,7 +6,7 @@ import { audit } from "./audit";
 
 export type MailKind =
   | "invite" | "reminder" | "clarify" | "waitlist" | "waitlist_partial" | "seat_confirmed" | "moved_up" // to guests
-  | "final_headcount" | "escalation" | "validation_error" | "host_notice" // to the host
+  | "final_headcount" | "escalation" | "validation_error" | "host_notice" | "host_decision" // to the host
   | "caterer"; // to the caterer, only after approval
 export const GUEST_KINDS: MailKind[] = ["invite", "reminder", "clarify", "waitlist", "waitlist_partial", "seat_confirmed", "moved_up"];
 

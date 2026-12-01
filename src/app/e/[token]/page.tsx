@@ -18,12 +18,12 @@ import GuestTable, { type GuestRow } from "@/components/GuestTable";
 import CopyButton from "@/components/CopyButton";
 import SimulateForm from "@/components/SimulateForm";
 import AutoRefresh from "@/components/AutoRefresh";
-import { actualAction, holdAction, resolveEscalationAction, resolveReviewAction, settingsAction, simulateAction, stopAction, tickAction } from "./actions";
+import { actualAction, holdAction, resolveEscalationAction, resolveReviewAction, settingsAction, simulateAction, stopAction, tickAction, vipExtraAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 const linkify = (t: string) => t.split(/(https?:\/\/\S+)/).map((p, i) => (/^https?:\/\//.test(p) ? <a key={i} href={p}>{p}</a> : p));
 const DIET: Record<string, string> = { veg: "Veg", non_veg: "Non-veg", jain: "Jain", not_stated: "Not stated" };
-const KIND: Record<string, string> = { invite: "Invite", reminder: "Reminder", clarify: "Clarify", waitlist: "Waitlist", waitlist_partial: "Waitlist", seat_confirmed: "Seat confirmed", moved_up: "Moved up", final_headcount: "Final headcount", escalation: "ESCALATION", caterer: "Caterer", validation_error: "Validation error", host_notice: "Host notice" };
+const KIND: Record<string, string> = { invite: "Invite", reminder: "Reminder", clarify: "Clarify", waitlist: "Waitlist", waitlist_partial: "Waitlist", seat_confirmed: "Seat confirmed", moved_up: "Moved up", final_headcount: "Final headcount", escalation: "ESCALATION", caterer: "Caterer", validation_error: "Validation error", host_notice: "Host notice", host_decision: "Host decision" };
 const mailChip = (m: any) => (m.kind === "reminder" ? `Reminder ${m.sequence}` : KIND[m.kind] ?? m.kind);
 
 export default async function Dash({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ tab?: string; m?: string; saved?: string; err?: string }> }) {
@@ -42,7 +42,8 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
   const M = boardMetrics(d.rows, ev.venue_capacity);
   const openEsc = d.escalations.filter((e: any) => !e.resolved_at);
   const openReview = d.review.filter((r: any) => r.status === "open");
-  const extras = d.rows.filter((g: any) => g.vip_extra_plus_ones > 0);
+  const extraCards = d.rows.filter((g: any) => g.vip && (g.vip_extra_plus_ones > 0 || g.host_extra_decided));
+  const extras = extraCards.filter((g: any) => !g.host_extra_decided); // still waiting for the host
   const alertCount = openEsc.length + openReview.length + extras.length;
   const finalMail = d.mailbox.find((x: any) => x.kind === "final_headcount");
   const approvalLink = finalMail ? /https?:\/\/\S+\/approve\?t=\S+/.exec(finalMail.body)?.[0] : null;
@@ -184,6 +185,8 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
 
       {tab === "alerts" && (
         <section aria-labelledby="h-al"><h2 id="h-al">Host alerts</h2>
+          {saved && <div className="banner ok" role="status"><b>Done.</b><span>{saved}</span></div>}
+          {err && <div className="banner bad" role="alert"><b>Not done.</b><span>{err}</span></div>}
           {alertCount === 0 && d.review.length === 0 && d.escalations.length === 0 && <p className="card mute">No alerts. Anything the system should not decide for you appears here, never decided silently.</p>}
           {d.escalations.map((e: any) => { const mail = d.mailbox.find((x: any) => x.kind === "escalation" && x.subject.includes(`[${e.guest_id}]`)); return (
             <article className="card" key={e.id}><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><span className="chip danger"><i aria-hidden="true">!</i>ESCALATION</span><b>{e.guest_id}</b><span className="small mute">{fmt(e.opened_at)}</span>{e.resolved_at ? <span className="chip success"><i>✓</i>Seen</span> : <span className="chip warning">Open</span>}</div>
@@ -191,7 +194,16 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
               {mail && <details><summary>The email that went with it ({mail.status})</summary><b>{mail.subject}</b><pre>{mail.body}</pre></details>}
               {e.resolved_at ? <p className="small mute">Noted: {e.note || "marked seen"}</p> : <form action={resolveEscalationAction} className="tools"><input type="hidden" name="token" value={token} /><input type="hidden" name="guest" value={e.guest_pk} /><label className="sr-only" htmlFor={`en-${e.id}`}>What you decided</label><input id={`en-${e.id}`} name="note" placeholder="What you decided (optional)" /><button className="sec">Mark seen</button></form>}
             </article>); })}
-          {extras.map((g: any) => <article className="card" key={g.id}><div style={{ display: "flex", gap: 8 }}><span className="chip warning"><i aria-hidden="true">⚑</i>Host call</span><b>{g.guest_id}</b></div><p>This VIP named {g.vip_extra_plus_ones} more plus-one{g.vip_extra_plus_ones > 1 ? "s" : ""} than the one seat held for them. The system seated the VIP and one plus-one. <b>What to do:</b> decide about the extra guest{g.vip_extra_plus_ones > 1 ? "s" : ""} yourself.</p></article>)}
+          {extraCards.map((g: any) => { const asked = Math.max(0, g.plus_ones - 1); const mail = d.mailbox.find((x: any) => x.kind === "host_decision" && x.subject.includes(`[${g.guest_id}]`)); return (
+            <article className="card" key={g.id}><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><span className="chip warning"><i aria-hidden="true">⚑</i>Host decision</span><b>{g.guest_id} · {g.name}</b>{g.host_extra_decided ? <span className="chip success"><i>✓</i>Decided</span> : <span className="chip warning">Open</span>}</div>
+              <p>This VIP asked to bring <b>{asked} more guest{asked === 1 ? "" : "s"}</b> than the one plus-one allowed. They are seated with one plus-one. The extra guest{asked === 1 ? " is" : "s are"} <b>{g.host_extra_allowed > 0 ? "now counted" : "not counted"}</b> in the headcount.</p>
+              {g.host_extra_decided ? <p className="small mute">Your decision: {g.host_extra_allowed > 0 ? `allowed ${g.host_extra_allowed} extra guest${g.host_extra_allowed > 1 ? "s" : ""}.` : "kept at VIP + one plus-one. Contact the guest yourself."}</p> : null}
+              {running && <form action={vipExtraAction} className="tools"><input type="hidden" name="token" value={token} /><input type="hidden" name="guest" value={g.id} />
+                <button name="choice" value="allow" data-testid={`allow-${g.guest_id}`}>Allow {asked} extra</button>
+                <button name="choice" value="keep" className="sec">Keep VIP + 1</button>
+                <span className="small mute">Allowing needs open seats in the venue. We email you this decision too.</span></form>}
+              {mail && <details><summary>The email we sent you about it ({mail.status})</summary><b>{mail.subject}</b><pre>{mail.body}</pre></details>}
+            </article>); })}
           {d.review.map((r: any) => <article className="card" key={r.id}><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><span className="chip warning"><i aria-hidden="true">?</i>Needs review</span>{r.guest_id && <b>{r.guest_id}</b>}<span className="small mute">{fmt(r.created_at)}</span>{r.status === "resolved" && <span className="chip success"><i>✓</i>Seen</span>}</div>
             <p><b>{r.reason}.</b> {r.detail}</p>{r.reply_id && r.guest_id && <p><a href={`/e/${token}/g/${r.guest_id}`}>See the reply and what was understood</a></p>}
             {r.status === "open" ? <form action={resolveReviewAction} className="tools"><input type="hidden" name="token" value={token} /><input type="hidden" name="id" value={r.id} /><label className="sr-only" htmlFor={`rv-${r.id}`}>Your decision</label><input id={`rv-${r.id}`} name="resolution" placeholder="Your decision (optional)" /><button className="sec">Mark seen</button></form> : <p className="small mute">Noted: {r.resolution}</p>}</article>)}

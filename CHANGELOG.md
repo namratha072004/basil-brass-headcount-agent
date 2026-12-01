@@ -3,6 +3,13 @@ All notable changes to this project are recorded here, newest first. Format: Kee
 
 ## [Unreleased]
 
+### Fixed (owner's manual test)
+- Slow dashboard. Cause: Vercel functions ran in the US while the Neon database is in Singapore, so each of the dozens of queries per page paid a long round trip. Fix: `vercel.json` regions `["sin1"]`; a loading screen (`e/[token]/loading.tsx`) so a click shows something at once; auto refresh every 8 s instead of 5 s.
+- Buttons needing two clicks. Cause: the page refreshed itself in the middle of a click. Fix: AutoRefresh pauses while the host is pressing, typing, or the tab is hidden.
+- Guest got no follow-up email after replying (seat confirmed). Cause: the outbox was only sent at the very end of a tick, after the slow steps; a cut-off tick left it queued. Fix: the outbox is sent right after replies are processed.
+- VIP asking for extra guests: no host email and no choice. Fix: the host gets `[EV-xx] HOST DECISION [Gxxx] n extra guests` at once (once per count), and Host alerts shows "Allow n extra" / "Keep VIP + 1". Allow adds the seats only if the venue has room and no confirmed seat is lost and every VIP keeps two reserved seats. New columns guests.host_extra_allowed, host_extra_decided (additive migration). Tests: tests/hostcall.test.ts.
+- Two reminders arriving together. Cause: when a tick ran late (the cron is every 15 minutes), reminder 1 and 2 were both overdue and both were sent in the same tick. Fix: one reminder per guest per tick, and the next one waits a full gap after the one actually sent; anything that no longer fits before the close is dropped. The schedule is unchanged: gap 5 / window 15 gives reminders at 5 and 10, the window closes at 15 (the cap of two reminders is the case rule, O-note: say if the owner wants one).
+
 ### Changed
 - Upload form: "Remove file and start over" button (owner request: a wrong file could not be cleared). It clears the chosen file, the error and any validation card so a new file can be uploaded. Nothing is stored for a rejected file, so there is nothing else to delete. Playwright case added to the invalid-file test.
 

@@ -20,19 +20,21 @@ export function allocateSeats(guests: AllocGuest[], capacity: number, closed: bo
 
   // 1) VIPs: seated from their own reserved pool, never waitlisted (D1). D4: VIP + ONE plus-one only.
   let vipSeatsUsed = 0;
+  let extraSeats = 0; // seats the host granted above the two reserved
   for (const g of guests.filter((x) => x.vip)) {
     if (g.replyStatus === "coming") {
       const wanted = 1 + g.plusOnes;
-      const seats = Math.min(wanted, VIP_SEATS_RESERVED);
+      const seats = Math.min(wanted, VIP_SEATS_RESERVED + Math.max(0, g.extraAllowed ?? 0)); // D4, unless the host allowed more
       vipSeatsUsed += seats;
-      results.set(g.guestId, { guestId: g.guestId, seatStatus: "ATTENDING", seatsGiven: seats, waitlistedPlusOnes: 0, vipExtraPlusOnes: Math.max(0, wanted - VIP_SEATS_RESERVED) });
+      extraSeats += Math.max(0, seats - VIP_SEATS_RESERVED);
+      results.set(g.guestId, { guestId: g.guestId, seatStatus: "ATTENDING", seatsGiven: seats, waitlistedPlusOnes: 0, vipExtraPlusOnes: Math.max(0, wanted - seats) });
     } else {
       results.set(g.guestId, { guestId: g.guestId, seatStatus: nonSeatStatus(g), seatsGiven: 0, waitlistedPlusOnes: 0, vipExtraPlusOnes: 0 });
     }
   }
 
   // 2) Everyone else: first replied, first served within the open seats (D1, D2).
-  const open = closed ? capacity - vipSeatsUsed : capacity - reservedForVips;
+  const open = closed ? capacity - vipSeatsUsed : capacity - reservedForVips - extraSeats;
   let remaining = Math.max(0, open);
   const queue = guests
     .filter((g) => !g.vip && g.replyStatus === "coming")

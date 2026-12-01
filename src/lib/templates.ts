@@ -107,6 +107,17 @@ export function validationError(p: { eventId: string; errors: string[]; warnings
 export function hostNotice(p: { eventId: string; eventName: string; text: string; dashboardUrl?: string }): Mail {
   return { subject: subjectFor(p.eventId, "Needs your review"), body: [`${p.text}`, ...(p.dashboardUrl ? ["", `Dashboard: ${p.dashboardUrl}`] : [])].join("\n") };
 }
+/** Host call: a VIP asked to bring more than one plus-one. Tells the host what happened and what they can do. */
+export function vipExtraDecision(p: { eventId: string; eventName: string; guestId: string; guestName: string; extra: number; seated: number; dashboardUrl: string }): Mail {
+  const n = p.extra;
+  return { subject: subjectFor(p.eventId, `HOST DECISION [${p.guestId}] ${n} extra guest${n > 1 ? "s" : ""}`), body: [
+    `${p.guestName} (${p.guestId}), a VIP, asked to bring ${n} more guest${n > 1 ? "s" : ""} than the one plus-one the case allows.`,
+    `We have seated ${p.guestName} and one plus-one (${p.seated} seats). The ${n} extra guest${n > 1 ? "s are" : " is"} NOT in the headcount yet.`,
+    "", "What you can do:",
+    `1. Allow the extra guest${n > 1 ? "s" : ""}: open the Host alerts tab and press "Allow ${n} extra". The headcount goes up and the seats come out of the open seats (only if the venue has room).`,
+    "2. Keep VIP + one plus-one: do nothing, or press \"Keep VIP + 1\". Then get in touch with the guest yourself.", "",
+    `Host alerts: ${p.dashboardUrl}`].join("\n") };
+}
 /** D9: the caterer gets the total headcount ONLY. No names, no dietary detail. */
 export function caterer(p: { eventId: string; eventName: string; total: number }): Mail {
   return { subject: subjectFor(p.eventId, "Headcount"), body: `Headcount for ${p.eventName}: ${p.total}` };
