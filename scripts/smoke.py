@@ -36,7 +36,7 @@ for p in ["/e/no-such-token", "/e/no-such-token/report", "/e/no-such-token/repor
 d, h = multipart({}); s, b, _ = req("/api/events", d, h, "POST"); check("POST /api/events with no file is refused (400)", s == 400, f"HTTP {s}")
 d, h = multipart({"demo": "on"}, {"file": ("x.xlsx", b"this is not an excel file")}); s, b, _ = req("/api/events", d, h, "POST"); j = json.loads(b)
 check("a non-Excel file is rejected (422, status rejected, nothing sent)", s == 422 and j.get("status") == "rejected" and j.get("event_url") is None, f"HTTP {s}")
-d, h = multipart({"demo": "on"}, {"file": ("big.xlsx", b"0" * 5_100_000)}); s, b, _ = req("/api/events", d, h, "POST"); check("a file over 5 MB is refused (400)", s == 400, f"HTTP {s}")
+d, h = multipart({"demo": "on"}, {"file": ("big.xlsx", b"0" * 5_100_000)}); s, b, _ = req("/api/events", d, h, "POST"); check("a file over 5 MB is refused (400 from the app or 413 from the platform)", s in (400, 413), f"HTTP {s}")
 bad = os.path.join(ROOT, "public", "samples", "invalid_04_one_guest_has_no_email.xlsx")
 if os.path.exists(bad):
     d, h = multipart({"demo": "on"}, {"file": ("bad.xlsx", open(bad, "rb").read())}); s, b, _ = req("/api/events", d, h, "POST"); j = json.loads(b)
