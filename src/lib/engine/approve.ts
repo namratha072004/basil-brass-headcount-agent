@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 // Review Gate -> Caterer (owner decision D9, docs/decisions/0006 and 0007).
 // The caterer is emailed ONLY after the host approves, ONCE, with the TOTAL headcount only.
 import { timingSafeEqual } from "node:crypto";
@@ -60,4 +61,17 @@ export async function setHold(sql: Sql, eventPk: string, held: boolean, note?: s
   const r = await sql.query("update approvals set held = $2, hold_note = $3 where event_pk = $1 and approved_at is null returning id", [eventPk, held, note ?? null]);
   await audit(sql, eventPk, "info", held ? "hold" : "release", note ?? "");
   return r.length > 0;
+}
+
+/**
+ * The dashboard's Approve button (works in live mode too, where the emailed link is not kept after sending).
+ * Mints a fresh single-use approval token for a closed, not-yet-approved event and returns it; any older link stops working.
+ * The approve page still enforces: hold, the VIP-escalation acknowledgement, a valid caterer address, and ONE caterer email.
+ */
+export async function issueApprovalToken(sql: Sql, dashboardToken: string): Promise<string | null> {
+  const [ev] = await sql.query<any>("select id, status from events where dashboard_token = $1", [dashboardToken]);
+  if (!ev || ev.status !== "closed") return null;
+  const token = randomBytes(24).toString("base64url");
+  const r = await sql.query("update approvals set token_hash = $2 where event_pk = $1 and approved_at is null returning id", [ev.id, hashToken(token)]);
+  return r.length ? token : null;
 }

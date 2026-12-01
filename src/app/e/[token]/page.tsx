@@ -18,7 +18,7 @@ import GuestTable, { type GuestRow } from "@/components/GuestTable";
 import CopyButton from "@/components/CopyButton";
 import SimulateForm from "@/components/SimulateForm";
 import AutoRefresh from "@/components/AutoRefresh";
-import { actualAction, holdAction, resolveEscalationAction, resolveReviewAction, settingsAction, simulateAction, stopAction, tickAction, vipExtraAction } from "./actions";
+import { actualAction, holdAction, resolveEscalationAction, resolveReviewAction, settingsAction, simulateAction, startApprovalAction, stopAction, tickAction, vipExtraAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 const linkify = (t: string) => t.split(/(https?:\/\/\S+)/).map((p, i) => (/^https?:\/\//.test(p) ? <a key={i} href={p}>{p}</a> : p));
@@ -174,10 +174,10 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
             <pre>{T.caterer({ eventId: ev.event_id, eventName: ev.event_name, total: d.tally.total }).body}</pre><p className="small mute">Only the total number. No names, no dietary detail. Sent once.</p>
             {ev.status === "approved" ? <div className="banner ok"><b>Approved.</b><span>{d.approval?.caterer_sent_at ? `Sent ${fmt(d.approval.caterer_sent_at)}.` : "Queued."} The button is locked.</span></div> : ev.status === "closed" ? (
               <div className="tools">
-                {approvalLink && dry ? <a className="btn" href={approvalLink}>Approve and send to caterer</a> : <button disabled aria-disabled="true">Approve and send to caterer</button>}
+                {approvalLink && dry ? <a className="btn" href={approvalLink}>Approve and send to caterer</a> : <form action={startApprovalAction} style={{ margin: 0 }}><input type="hidden" name="token" value={token} /><button data-testid="approve-start">Approve and send to caterer</button></form>}
                 <form action={holdAction} className="tools" style={{ margin: 0 }}><input type="hidden" name="token" value={token} /><input type="hidden" name="held" value={d.approval?.held ? "0" : "1"} /><label className="sr-only" htmlFor="hold-note">Hold note</label><input id="hold-note" name="note" placeholder="Hold note (optional)" /><button className="sec">{d.approval?.held ? "Release hold" : "Hold"}</button></form>
               </div>) : null}
-            {ev.status === "closed" && !(approvalLink && dry) && <p className="small mute">Approve with the single-use link in the <b>[{ev.event_id}] Final headcount</b> email sent to {ev.host_email}.</p>}
+            {ev.status === "closed" && !(approvalLink && dry) && <p className="small mute">Press Approve to review and confirm on the next page. (The link in the <b>[{ev.event_id}] Final headcount</b> email sent to {ev.host_email} also works, until you press this button.)</p>}
             {d.approval?.held && <div className="banner warn"><b>On hold.</b><span>Nothing has gone to the caterer.{d.approval.hold_note ? ` Note: ${d.approval.hold_note}` : ""}</span></div>}
           </div>
         </section>

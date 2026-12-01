@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDb } from "@/lib/db";
 import { getAdapter } from "@/lib/email";
-import { approveHeadcount, setHold } from "@/lib/engine/approve";
+import { approveHeadcount, issueApprovalToken, setHold } from "@/lib/engine/approve";
 import { advanceClock } from "@/lib/engine/clock";
 import { decideVipExtra, eventByToken, resolveEscalation, resolveReview, setActualAttendance, simulateReply, stopEvent } from "@/lib/engine/host";
 import { parseSettings, updateSettings } from "@/lib/engine/settings";
@@ -80,4 +80,11 @@ export async function vipExtraAction(fd: FormData) {
   const choice = fd.get("choice") === "allow" ? "allow" : "keep";
   const res = await decideVipExtra(sql, ev, String(fd.get("guest")), choice);
   revalidatePath(`/e/${token}`); redirect(`/e/${token}?tab=alerts&${res.ok ? "saved" : "err"}=${encodeURIComponent(res.message)}`);
+}
+
+/** The dashboard Approve button: opens the approve page with a fresh single-use token. */
+export async function startApprovalAction(fd: FormData) {
+  const token = String(fd.get("token")); const { sql } = await need(token);
+  const t = await issueApprovalToken(sql, token);
+  redirect(t ? `/e/${token}/approve?t=${encodeURIComponent(t)}` : `/e/${token}?tab=guests`);
 }

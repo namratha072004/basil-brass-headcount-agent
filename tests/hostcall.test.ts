@@ -72,3 +72,19 @@ describe("an allergy never vanishes silently", () => {
     expect(f.body).toMatch(/G001: an allergy or requirement \(lactose intolerance\) was given for a person who has no seat/);
   });
 });
+
+describe("dashboard Approve button (works in live mode)", () => {
+  it("issues a fresh single-use token only for a closed event; approval then sends ONE caterer email; the token cannot be reused", async () => {
+    const { issueApprovalToken, approveHeadcount } = await import("../src/lib/engine/approve");
+    const w = await setup({ guests: [G(1)], event: ev(8) });
+    const [e0] = await w.sql.query<any>("select dashboard_token from events");
+    expect(await issueApprovalToken(w.sql, e0.dashboard_token)).toBeNull(); // window still open
+    await at(w, 50);
+    const t = await issueApprovalToken(w.sql, e0.dashboard_token); expect(t).toBeTruthy();
+    const r1 = await approveHeadcount(w.sql, e0.dashboard_token, t!, { ackEscalations: true, catererEmail: "caterer@example.com", now: new Date() }); expect(r1.status).toBe("sent");
+    expect((await w.sql.query<any>("select 1 from outbox where kind='caterer'")).length).toBe(1);
+    expect(await issueApprovalToken(w.sql, e0.dashboard_token)).toBeNull(); // already approved
+    const r2 = await approveHeadcount(w.sql, e0.dashboard_token, t!, { ackEscalations: true, catererEmail: "caterer@example.com", now: new Date() }); expect(["already", "invalid_token"]).toContain(r2.status);
+    expect((await w.sql.query<any>("select 1 from outbox where kind='caterer'")).length).toBe(1);
+  });
+});
