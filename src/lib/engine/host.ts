@@ -28,7 +28,7 @@ export async function setActualAttendance(sql: Sql, eventPk: string, n: number |
   await sql.query("update events set actual_attendance = $2 where id = $1", [eventPk, n]); // O17
 }
 export async function stopEvent(sql: Sql, eventPk: string) {
-  await sql.query("update events set status = 'stopped' where id = $1 and status = 'running'", [eventPk]);
+  await sql.query("update events set status = 'stopped' where id = $1 and status in ('running','closed')", [eventPk]);
   await sql.query("update scheduled_actions set done = true, done_at = now() where event_pk = $1 and not done", [eventPk]);
   await sql.query("update outbox set status = 'suppressed', error = 'event stopped by host' where event_pk = $1 and status = 'queued'", [eventPk]);
   await audit(sql, eventPk, "warn", "event_stopped", "Host stopped the event: timers cancelled, queued emails suppressed.");

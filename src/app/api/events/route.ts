@@ -29,7 +29,12 @@ export async function POST(req: Request) {
     if (mode === "live") await getAdapter("live"); // fail loudly now if the Gmail keys are missing
     const sql = await getDb();
     const r = await handleUpload(sql, buf, { now: new Date(), emailMode: mode, live: () => getAdapter("live") });
-    if (!r.ok) return reject(r.errors, 422, { warnings: r.warnings, hostNotified: r.hostNotified, event_id: r.eventId ?? null });
+    if (!r.ok) {
+      // Only events uploaded from THIS browser can be cancelled from here (their link is already this browser's own).
+      let own: string[] = []; try { own = JSON.parse((await cookies()).get("my_events")?.value ?? "[]"); } catch { own = []; }
+      const cancellable = (r.duplicates ?? []).filter((d) => own.includes(d.token) && ["running", "closed"].includes(d.status)).map((d) => ({ event_id: d.eventId, token: d.token, name: d.name, status: d.status }));
+      return reject(r.errors, 422, { warnings: r.warnings, hostNotified: r.hostNotified, event_id: r.eventId ?? null, cancellable });
+    }
     // remember THIS browser's events (so the home page can list only the host's own events, never other people's links)
     const jar = await cookies();
     let mine: string[] = []; try { mine = JSON.parse(jar.get("my_events")?.value ?? "[]"); } catch { mine = []; }

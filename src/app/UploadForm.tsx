@@ -9,6 +9,12 @@ const hhmm = (d: Date) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2
 export default function UploadForm({ live }: { live: boolean }) {
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[] | null>(null);
+  const [cancellable, setCancellable] = useState<{ event_id: string; token: string; name: string; status: string }[]>([]);
+  const [note, setNote] = useState<string | null>(null);
+  const cancelOld = async (t: { event_id: string; token: string }) => {
+    const r = await fetch("/api/events/cancel", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: t.token }) }); const j = await r.json();
+    if (j.ok) { setCancellable((c) => c.filter((x) => x.token !== t.token)); setProblems(null); setNote(j.message + " Press the button below to start the new one."); setPhase(card ? "start" : "upload"); } else setProblems([j.message ?? "Could not cancel."]);
+  };
   const [warnings, setWarnings] = useState<string[]>([]);
   const [card, setCard] = useState<Summary | null>(null);
   const [cards, setCards] = useState<Summary[]>([]);
@@ -25,7 +31,7 @@ export default function UploadForm({ live }: { live: boolean }) {
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget; const fd = new FormData(form);
-    setBusy(true); setProblems(null); setPhase("check");
+    setBusy(true); setProblems(null); setNote(null); setCancellable([]); setPhase("check");
     try {
       if (real && !card) { // step 1 (live only): validate, show the card, start nothing
         const r = await fetch("/api/events/validate", { method: "POST", body: fd }); const j: Check = await r.json();
@@ -35,7 +41,7 @@ export default function UploadForm({ live }: { live: boolean }) {
       }
       const r = await fetch("/api/events", { method: "POST", body: fd }); const j = await r.json();
       if (j.status === "started" && j.path) { setPhase("start"); window.location.href = (j.events?.length ?? 1) > 1 ? "/events" : j.path; return; }
-      setProblems(j.problems ?? j.errors ?? ["Upload failed"]); setWarnings(j.warnings ?? []); setPhase("failed");
+      setProblems(j.problems ?? j.errors ?? ["Upload failed"]); setCancellable(j.cancellable ?? []); setWarnings(j.warnings ?? []); setPhase("failed");
     } catch (err: any) { setProblems([`Could not reach the server: ${err.message}`]); }
     finally { setBusy(false); }
   }
@@ -61,7 +67,11 @@ export default function UploadForm({ live }: { live: boolean }) {
 
       {problems && (
         <div className="banner bad" role="alert"><b>Not accepted.</b>
-          <div><strong>Nothing was sent to any guest.</strong><ul>{problems.map((p, i) => <li key={i}>{p}</li>)}</ul></div></div>
+          <div><strong>Nothing was sent to any guest.</strong><ul>{problems.map((p, i) => <li key={i}>{p}</li>)}</ul>
+            {cancellable.map((c) => <p key={c.token} style={{ margin: "10px 0 0" }}><button type="button" className="bad" data-testid="cancel-old" onClick={() => cancelOld(c)}>Cancel {c.event_id} ({c.name}) and use this file</button></p>)}</div></div>
+      )}
+      {note && (
+        <div className="banner ok" role="status"><b>Done.</b><span>{note}</span></div>
       )}
       {warnings.length > 0 && <div className="banner warn"><b>Note.</b><ul>{warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></div>}
 

@@ -2,6 +2,7 @@ import { getDb } from "@/lib/db";
 import ModeBadge from "@/components/ModeBadge";
 import { loadMyEvents, myTokens } from "@/lib/engine/myEvents";
 import { fmtDT, hostTz } from "@/lib/tz";
+import { cancelEventAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "All events: Basil & Brass" };
@@ -22,12 +23,12 @@ export default async function Events({ searchParams }: { searchParams: Promise<{
       <nav className="table-filters" aria-label="Filter events" data-testid="event-filters">{tab("all", "All")}{tab("running", "Running")}{tab("closed", "Closed")}</nav>
       {evs.length === 0 ? <p className="card mute">{all.length === 0 ? "No events yet. Upload a guest list and your events will appear here." : "No events in this view."}</p> : (
         <div className="card" style={{ padding: 0 }}><div className="tablewrap" tabIndex={0} role="region" aria-label="Events, scrollable"><table data-testid="events-table">
-          <thead><tr><th>Event</th><th>Status</th><th>Guests</th><th>Headcount</th><th>Uploaded</th><th>Window closes</th></tr></thead>
+          <thead><tr><th>Event</th><th>Status</th><th>Guests</th><th>Headcount</th><th>Uploaded</th><th>Window closes</th><th>Settings</th></tr></thead>
           <tbody>{evs.map((e) => { const [label, tone] = STATUS[e.status] ?? [e.status, "neutral"]; return (
             <tr key={e.dashboard_token}>
               <td><a href={`/e/${e.dashboard_token}`}><b>{e.event_name}</b></a><div className="small mute"><span className="num">{e.event_id}</span> <ModeBadge mode={e.email_mode} /></div></td>
               <td><span className={`chip ${tone}`}>{label}</span></td><td className="num">{e.guests}</td><td className="num">{e.seats} / {e.venue_capacity}</td>
-              <td className="small">{fmtDT(e.started_at, tz)}</td><td className="small">{fmtDT(e.closes_at, tz)}</td></tr>); })}</tbody></table></div></div>)}
+              <td className="small">{fmtDT(e.started_at, tz)}</td><td className="small">{fmtDT(e.closes_at, tz)}</td><td>{["running", "closed"].includes(e.status) ? <form action={cancelEventAction}><input type="hidden" name="token" value={e.dashboard_token} /><button className="sec" data-testid="cancel-event" aria-label={`Cancel ${e.event_id}`}>Cancel event</button></form> : <span className="small mute">None</span>}</td></tr>); })}</tbody></table></div></div>)}
       <p className="small mute">The headcount is seats given so far out of the venue capacity. Every event also has its own private link.</p>
     </>
   );

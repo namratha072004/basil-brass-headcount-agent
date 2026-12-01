@@ -20,6 +20,8 @@ export interface UploadResult {
   dashboardUrl?: string;
   /** Every event the file started (a file may hold several). eventPk/eventId/dashboardUrl above are the first. */
   events?: { eventId: string; eventPk: string; dashboardUrl: string }[];
+  /** Set when the upload was refused because the event_id already exists: which events (the route only reveals the host's own). */
+  duplicates?: { eventId: string; token: string; status: string; name: string }[];
 }
 
 function rawEventId(buf: Buffer): string {
@@ -55,18 +57,19 @@ export async function handleUpload(
 
   // Event IDs are unique: the same ID twice would mix up replies, subjects and the caterer email. Stopped events free their ID.
   if (!allowDuplicateEventId()) {
-    const dups: string[] = [];
+    const dups: string[] = []; const dupEvents: { eventId: string; token: string; status: string; name: string }[] = [];
     const seen = new Set<string>();
     for (const plan of result.plans ?? [{ event: result.event, guests: result.guests }]) {
       const id = plan.event.eventId.trim();
-      const rows = await sql.query<any>("select status from events where lower(trim(event_id)) = lower($1) and status not in ('stopped','replaced') order by started_at desc limit 1", [id]);
+      const rows = await sql.query<any>("select status, dashboard_token, event_name from events where lower(trim(event_id)) = lower($1) and status not in ('stopped','replaced') order by started_at desc limit 1", [id]);
       if (rows.length) dups.push(`Event ID ${id} was already uploaded (it is ${rows[0].status === "running" ? "still running" : rows[0].status === "closed" ? "waiting for your approval" : rows[0].status}). Every event needs its own ID. To start it again, stop the earlier event in its Settings tab first, or change the event_id in the file.`);
+      if (rows.length) dupEvents.push({ eventId: id, token: rows[0].dashboard_token, status: rows[0].status, name: rows[0].event_name });
       else if (seen.has(id.toLowerCase())) dups.push(`Event ID ${id} appears twice in this file. Every event needs its own ID.`);
       seen.add(id.toLowerCase());
     }
     if (dups.length) {
       await audit(sql, null, "error", "duplicate_event_id", `Upload rejected: ${dups.join(" | ")}`);
-      return { ok: false, errors: dups, warnings: result.warnings, hostNotified: false, eventId: result.event.eventId };
+      return { ok: false, errors: dups, warnings: result.warnings, hostNotified: false, eventId: result.event.eventId, duplicates: dupEvents };
     }
   }
 

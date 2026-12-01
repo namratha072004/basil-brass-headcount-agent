@@ -26,3 +26,19 @@ describe("event IDs are unique (owner decision)", () => {
     expect((await up(w, "EV-01")).ok).toBe(true);
   });
 });
+
+describe("cancelling the earlier event frees the ID", () => {
+  it("stopEvent works on a running event and on one waiting for approval, and then the same ID can be uploaded", async () => {
+    const { stopEvent } = await import("../src/lib/engine/host");
+    const w = await setup({ event: ev("EV-01") });
+    await w.sql.query("update events set status = 'closed'");
+    await stopEvent(w.sql, w.eventPk);
+    expect((await w.sql.query<any>("select status from events"))[0].status).toBe("stopped");
+    expect((await up(w, "EV-01")).ok).toBe(true);
+  });
+  it("the refusal tells the route which event clashed", async () => {
+    const w = await setup({ event: ev("EV-01") });
+    const r = await up(w, "EV-01");
+    expect(r.duplicates?.[0]).toMatchObject({ eventId: "EV-01", status: "running" });
+  });
+});
