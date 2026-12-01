@@ -17,7 +17,7 @@ export default function Home() {
       {mode === "live" && <div className="banner bad"><b>LIVE mode.</b> Real emails are sent from the agency Gmail to every address in your file (guests and host). Use your own addresses to test. Tick &quot;Demo mode&quot; below to send nothing.</div>}
       {mode === "dry_run" && <div className="banner info"><b>Demo mode (dry_run).</b> No real email is sent. Emails appear in the event&apos;s <b>Mailbox</b>; you type guest replies into <b>Simulate guest reply</b>. These test aids are not part of the case.</div>}
       {readerProvider() === "mock" && <div className="banner warn"><b>MOCK reader is on (READER_PROVIDER=mock).</b> Replies are read by crude keyword rules, not the AI. For testing only.</div>}
-      <UploadForm />
+      <UploadForm live={mode === "live"} />
       <details className="card">
         <summary><b>Test spreadsheets</b> (download, then upload above)</summary>
         <p className="mute">Valid files should be accepted and can be run end to end. Invalid files must be rejected, with the host told what is wrong and nothing sent to any guest. Tick &quot;Demo mode&quot; to run them without sending real email.</p>
@@ -25,7 +25,7 @@ export default function Home() {
         <ul>{VALID.map((f) => <li key={f}><a href={`/samples/${f}`}>{f}</a> <small className="mute">{nice(f)}</small></li>)}</ul>
         <h2>Invalid (must be rejected)</h2>
         <ul>{INVALID.map((f) => <li key={f}><a href={`/samples/${f}`}>{f}</a> <small className="mute">{nice(f)}</small></li>)}</ul>
-        <p className="mute"><a href="https://github.com/namratha072004/basil-brass-headcount-agent/blob/main/samples/README.md">What each file should do</a></p>
+        <p className="mute">Each file's expected outcome is listed in samples/README.md in the repository.</p>
       </details>
     </>
   );

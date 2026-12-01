@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getDb } from "@/lib/db";
 import { approvalContext } from "@/lib/engine/approve";
+import { fmtDT, hostTz } from "@/lib/tz";
 import { approveAction } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,7 @@ const MSG: Record<string, [string, string]> = {
 
 export default async function Approve({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ t?: string; r?: string }> }) {
   const { token } = await params; const { t = "", r } = await searchParams;
+  const tz = await hostTz();
   const sql = await getDb();
   const c = await approvalContext(sql, token, t || null);
   if (!c) notFound();
@@ -31,10 +33,10 @@ export default async function Approve({ params, searchParams }: { params: Promis
       <div className="card"><h2>What the caterer will receive</h2>
         <p>One email, subject <b>[{c.ev.event_id}] Headcount</b>, containing only: <b>Headcount for {c.ev.event_name}: {done ? c.ap.total_sent : c.total}</b>. No names, no dietary detail.</p>
         <p className="mute">The dashboard has the full list. Dietary detail stays with you. This link works once.</p>
-        {done ? <div className="banner ok">Approved {new Date(c.ap.approved_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}.</div> : c.ap.held ? <div className="banner warn">This headcount is on hold. Release the hold on the dashboard to approve.</div> : (
+        {done ? <div className="banner ok">Approved {fmtDT(c.ap.approved_at, tz)}.</div> : c.ap.held ? <div className="banner warn">This headcount is on hold. Release the hold on the dashboard to approve.</div> : (
           <form action={approveAction}>
             <input type="hidden" name="token" value={token} /><input type="hidden" name="t" value={t} />
-            {c.ev.caterer_email ? <p>Caterer address (from your file): <b>{c.ev.caterer_email}</b></p> : (<><label htmlFor="caterer">Caterer email address</label><input id="caterer" name="caterer" type="email" required placeholder="caterer@example.com" /></>)}
+            {c.ev.caterer_email ? <p>Caterer address (from your file): <b>{c.ev.caterer_email}</b></p> : (<><label htmlFor="caterer">Caterer email address</label><input id="caterer" name="caterer" type="email" required /></>)}
             {c.openEscalations.length > 0 && <label style={{ fontWeight: 400 }}><input type="checkbox" name="ack" /> I have read the open VIP escalation and I accept that these guests are not counted.</label>}
             <p><button>Approve and send to the caterer</button></p>
           </form>)}

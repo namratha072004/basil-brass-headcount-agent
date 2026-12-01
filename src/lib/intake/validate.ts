@@ -1,7 +1,7 @@
 // Excel intake validation: pure functions. Case rule 13 + owner decisions O2, O4, O13.
 // A bad file => the host is told what is wrong and NOTHING goes to any guest.
 import * as XLSX from "xlsx";
-import { GUEST_CEILING, VIP_SEATS_RESERVED, WINDOW_WARN_MINUTES } from "../config";
+import { VIP_SEATS_RESERVED, WINDOW_WARN_MINUTES } from "../config";
 
 export interface EventInput {
   eventId: string;
@@ -178,7 +178,6 @@ export function validateIntake(wb: RawWorkbook): IntakeResult {
         errors.push(`capacity is smaller than two seats per VIP: venue_capacity is ${event.venueCapacity} but ${vipCount} VIP(s) need ${vipCount * VIP_SEATS_RESERVED} reserved seats.`);
         guests = undefined;
       }
-      if (list.length > GUEST_CEILING) warnings.push(`The guest list has ${list.length} guests; the agent is sized for up to ${GUEST_CEILING}.`);
     }
   }
 

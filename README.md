@@ -19,6 +19,12 @@ Default mode is `dry_run`: nothing leaves your machine.
 ## Live mode (real Gmail), owner only
 The default for everyone is the safe demo (dry_run: nothing is sent). The upload form has an "Owner only: send REAL emails" section: tick it and type the live code (env `LIVE_UPLOAD_CODE`) to run one event for real through Gmail. Without the code the server refuses (403), so strangers cannot make the owner's Gmail send mail. Use your own addresses when testing.
 
+## Two ways to upload (for people and for automated testers)
+1. The upload page (`/`): a labelled file input (`id="event-file"`, `data-testid="event-file"`), a normal submit button, no CAPTCHA, no login, no drag-only control.
+2. HTTP: `POST /api/events` with `multipart/form-data`, the Excel file in the field `file` (optional `demo=on` for no real email). Valid file: HTTP 200 `{ "event_id": "...", "event_url": "https://.../e/<token>", "status": "started", "problems": [] }` (the upload itself starts the event). Rejected file: HTTP 422 `{ "status": "rejected", "problems": [every problem], "event_url": null }` and nothing is sent to any guest.
+Example: `curl -F file=@samples/valid_02_dinner_10_guests_2_vips_tight_capacity.xlsx -F demo=on https://<app>/api/events`
+Every upload creates a NEW event with its own link; nothing is shared with earlier events. Everything about an event (name, ID, capacity, host, gap, window, guests, VIPs, caterer) comes from the file.
+
 ## Use the dashboard (dry_run)
 1. Open the home page and upload `samples/BasilBrass_Input_Template.xlsx` (or your own file: sheets "Guests" and "Event").
 2. You land on the event page (an unguessable URL, no login). The **Mailbox** tab shows every email the system would send.

@@ -22,7 +22,7 @@ create table if not exists events (
   warnings jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now()
 );
-create unique index if not exists events_one_running_per_event_id on events (event_id) where status = 'running';
+create index if not exists events_event_id on events (event_id); -- NOT unique: every upload is its own event (C4)
 
 create table if not exists guests (
   id uuid primary key default gen_random_uuid(),

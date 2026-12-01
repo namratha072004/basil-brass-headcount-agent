@@ -9,9 +9,9 @@ export const PersonSchema = z.object({
 export const ParsedReplySchema = z.object({
   attendance: z.enum(["coming", "declined", "unclear", "opted_out"]),
   /** null = the reply does not say (O10: counts as 0, shown as "not stated") */
-  plus_ones: z.number().int().min(0).max(50).nullable(),
+  plus_ones: z.number().int().min(0).nullable(),
   /** index 0 is the guest, then each plus-one */
-  people: z.array(PersonSchema).max(51),
+  people: z.array(PersonSchema),
   /** an allergy was mentioned but could not be pinned down: flag to the host, never guess */
   allergy_unclear: z.boolean(),
   /** the reply seems to speak for other invited guests too (O12) */

@@ -2,18 +2,20 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/lib/db";
 import { loadDashboard } from "@/lib/engine/dashboard";
 import { eventByToken } from "@/lib/engine/host";
+import { fmtDT, hostTz } from "@/lib/tz";
 import { readerProvider } from "@/lib/reader";
-import { REPLY_STATUS_TO_LABEL } from "@/lib/config";
+import { MAX_CLARIFY, MAX_REMINDERS, REPLY_STATUS_TO_LABEL } from "@/lib/config";
 import AutoTick from "./AutoTick";
 import { actualAction, holdAction, resolveEscalationAction, resolveReviewAction, simulateAction, stopAction, tickAction } from "./actions";
 
 export const dynamic = "force-dynamic";
-const fmt = (d: Date | string) => new Date(d).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", hour12: false, day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const linkify = (t: string) => t.split(/(https?:\/\/\S+)/).map((p, i) => (/^https?:\/\//.test(p) ? <a key={i} href={p}>{p}</a> : p));
 const DIET: Record<string, string> = { veg: "Veg", non_veg: "Non-veg", jain: "Jain", not_stated: "Not stated" };
 
 export default async function Dash({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ tab?: string }> }) {
   const { token } = await params; const { tab = "overview" } = await searchParams;
+  const tz = await hostTz();
+  const fmt = (d: Date | string) => fmtDT(d, tz);
   const sql = await getDb();
   const ev = await eventByToken(sql, token);
   if (!ev) notFound();
@@ -29,7 +31,7 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
     <>
       <AutoTick token={token} active={ev.status === "running"} />
       <h1>[{ev.event_id}] {ev.event_name} <span className="pill">{ev.status}</span></h1>
-      <p className="mute">Host: {ev.host_email} · capacity {ev.venue_capacity} · gap {ev.reminder_gap_minutes} min · window {ev.rsvp_window_minutes} min · this page refreshes by itself. Keep this link private: it is your dashboard.</p>
+      <p className="mute">Host: {ev.host_email} · capacity {ev.venue_capacity} · gap {ev.reminder_gap_minutes} min · window {ev.rsvp_window_minutes} min · times shown in your time zone ({tz}) · this page refreshes by itself. Keep this link private: it is your dashboard.</p>
       {!dry && <div className="banner bad"><b>LIVE mode.</b> Real emails are being sent from the owner&apos;s Gmail to the addresses in your file. Guest replies are read from that inbox (checked every 20 s while this page is open). Mailbox shows what was sent.</div>}
       {dry && <div className="banner info"><b>dry_run mode.</b> No real email leaves the system. The Mailbox tab shows every email. Simulate guest reply and Tick now are test aids, not part of the case.</div>}
       {readerProvider() === "mock" && <div className="banner warn"><b>MOCK reader on:</b> keyword rules, not the AI. Testing only.</div>}
@@ -64,8 +66,8 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
             <form action={tickAction} className="row" style={{ alignItems: "end" }}>
               <input type="hidden" name="token" value={token} />
               <button name="advance" value="">Tick now</button>
-              <button name="advance" value="5" className="sec">+5 min and tick</button>
-              <button name="advance" value="15" className="sec">+15 min and tick</button>
+              <button name="advance" value="1" className="sec">+1 min and tick</button>
+              <button name="advance" value={String(ev.reminder_gap_minutes)} className="sec">+{ev.reminder_gap_minutes} min (one gap) and tick</button>
               <button name="advance" value="next" className="sec">Jump to next timer</button>
             </form>)}
         </div>
@@ -80,7 +82,7 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
                 <td>{g.seats_given}</td>
                 <td>{g.reply_status === "coming" ? (g.plus_ones_stated ? g.plus_ones : <i>not stated (0)</i>) : "–"}</td>
                 <td>{ppl.length ? ppl.map((p: any, i: number) => <div key={i}>{DIET[p.diet]}{p.allergy ? ` · allergy: ${p.allergy}` : ""}</div>) : "–"}</td>
-                <td><small>reminders {g.reminders_sent}/2 · clarify {g.clarify_sent}/1</small></td>
+                <td><small>reminders {g.reminders_sent}/{MAX_REMINDERS} · clarify {g.clarify_sent}/{MAX_CLARIFY}</small></td>
                 <td>{(d.replyCounts.get(g.id) ?? 0) > 0 ? <a href={`/e/${token}/g/${g.guest_id}`}>{d.replyCounts.get(g.id)} repl{d.replyCounts.get(g.id) === 1 ? "y" : "ies"}</a> : <small>none</small>}</td>
               </tr>);
             })}</tbody></table>

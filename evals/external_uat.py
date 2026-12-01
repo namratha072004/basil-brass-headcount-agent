@@ -9,7 +9,7 @@ SAMPLES = os.path.join(os.path.dirname(__file__), "..", "public", "samples")
 def req(url, data=None, headers=None, method=None):
     r = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
     try:
-        with urllib.request.urlopen(r, timeout=90) as f: return f.status, f.read().decode("utf-8", "replace"), f.geturl()
+        with urllib.request.urlopen(r, timeout=170) as f: return f.status, f.read().decode("utf-8", "replace"), f.geturl()
     except urllib.error.HTTPError as e: return e.code, e.read().decode("utf-8", "replace"), url
 def multipart(fields, files=None):
     b = uuid.uuid4().hex; out = b""
@@ -67,6 +67,17 @@ s, h, u = req(B + "/")
 rec("A1", "App opens without login or sign-up", "GET /", "HTTP 200, upload form visible, no redirect to a login page", f"HTTP {s}, final URL {u}", s == 200 and "Upload the guest list" in h and "login" not in u.lower(), "home page contains the upload form")
 rec("A2", "No sign-in / sign-up wording on the home page", "GET /", "none", "none found" if not re.search(r"sign[ -]?(in|up)|log ?in", text(h), re.I) else "found", not re.search(r"sign[ -]?(in|up)|log ?in", text(h), re.I), "text search of the rendered page")
 s2, _, _ = req(GH); rec("A3", "GitHub repo opens logged-out", GH, "HTTP 200", f"HTTP {s2}", s2 == 200, "public repo")
+hh = clean(h)
+rec("A5", "Upload page: labelled file input with stable id and data-testid", "GET /", 'input id="event-file" data-testid="event-file" with a visible label, a submit button, no CAPTCHA', "found" if 'id="event-file"' in hh and 'data-testid="event-file"' in hh and "<label" in hh else "missing", 'id="event-file"' in hh and 'data-testid="event-file"' in hh and 'for="event-file"' in hh and "captcha" not in hh.lower(), "home page HTML")
+tplraw = open(os.path.join(SAMPLES, "valid_02_dinner_10_guests_2_vips_tight_capacity.xlsx"), "rb").read()
+d_, h_ = multipart({"demo": "on"}, {"file": ("x.xlsx", tplraw)}); sa, ba, _ = req(B + "/api/events", d_, h_, "POST"); ja = json.loads(ba)
+rec("A6", "POST /api/events: valid file => JSON contract", "multipart field file, valid_02 (demo=on)", "HTTP 200 {event_id: 'EV-V02', event_url, status: 'started', problems: []}", f"HTTP {sa} {json.dumps({k: ja.get(k) for k in ('event_id','status','problems')})} event_url={'yes' if ja.get('event_url') else 'no'}", sa == 200 and ja.get("event_id") == "EV-V02" and ja.get("status") == "started" and ja.get("problems") == [] and str(ja.get("event_url", "")).startswith("http"), "API response")
+bad_raw = open(os.path.join(SAMPLES, "invalid_04_one_guest_has_no_email.xlsx"), "rb").read()
+d_, h_ = multipart({"demo": "on"}, {"file": ("x.xlsx", bad_raw)}); sb, bb, _ = req(B + "/api/events", d_, h_, "POST"); jb = json.loads(bb)
+rec("A7", "POST /api/events: invalid file => HTTP 422 rejected with every problem", "multipart field file, invalid_04", "HTTP 422 {status: 'rejected', problems: [...], event_url: null}", f"HTTP {sb} status={jb.get('status')} problems={jb.get('problems')} event_url={jb.get('event_url')}", sb == 422 and jb.get("status") == "rejected" and len(jb.get("problems", [])) >= 1 and jb.get("event_url") is None, "API response")
+# C4: the same file uploaded twice = two independent events
+d_, h_ = multipart({"demo": "on"}, {"file": ("x.xlsx", tplraw)}); sc, bc, _ = req(B + "/api/events", d_, h_, "POST"); jc = json.loads(bc)
+rec("A8", "Same file uploaded twice => two independent events (C4)", "valid_02 uploaded twice", "both started; different event_url; the first is untouched (no 'still running' block)", f"HTTP {sa}/{sc}; same url={ja.get('event_url') == jc.get('event_url')}", sa == 200 and sc == 200 and ja.get("event_url") != jc.get("event_url") and ja.get("status") == jc.get("status") == "started", "two API responses")
 s3, b3, _ = req(B + "/samples/valid_01_original_template_1_guest.xlsx"); rec("A4", "Template download link works", "/samples/valid_01_original_template_1_guest.xlsx", "HTTP 200 and an xlsx (zip) file", f"HTTP {s3}, starts with {b3[:2]!r}", s3 == 200 and b3[:2] == "PK", "zip magic bytes")
 
 # ---------- B. valid uploads

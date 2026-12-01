@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 
-export default function UploadForm() {
+export default function UploadForm({ live }: { live: boolean }) {
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState<{ ok: boolean; errors: string[]; warnings: string[]; hostNotified?: boolean; path?: string } | null>(null);
 
@@ -9,10 +9,10 @@ export default function UploadForm() {
     e.preventDefault();
     setBusy(true); setRes(null);
     try {
-      const r = await fetch("/api/upload", { method: "POST", body: new FormData(e.currentTarget) });
+      const r = await fetch("/api/events", { method: "POST", body: new FormData(e.currentTarget) });
       const j = await r.json();
-      if (j.ok && j.path) { window.location.href = j.path; return; }
-      setRes({ ok: false, errors: j.errors ?? [j.error ?? "Upload failed"], warnings: j.warnings ?? [], hostNotified: j.hostNotified });
+      if (j.status === "started" && j.path) { window.location.href = j.path; return; }
+      setRes({ ok: false, errors: j.problems ?? j.errors ?? ["Upload failed"], warnings: j.warnings ?? [], hostNotified: j.hostNotified });
     } catch (err: any) {
       setRes({ ok: false, errors: [`Could not reach the server: ${err.message}`], warnings: [] });
     } finally { setBusy(false); }
@@ -20,11 +20,13 @@ export default function UploadForm() {
 
   return (
     <form className="card" onSubmit={submit}>
-      <label htmlFor="file">Excel file (.xlsx)</label>
-      <input id="file" name="file" type="file" accept=".xlsx" required />
-      <label style={{ fontWeight: 400 }}><input type="checkbox" name="replace" /> Replace the running event with the same event ID (stops its timers; nothing is emailed about it)</label>
+      <label htmlFor="event-file">Excel file (.xlsx) with the sheets Guests and Event</label>
+      <input id="event-file" data-testid="event-file" name="file" type="file" accept=".xlsx" required />
       <label style={{ fontWeight: 400 }}><input type="checkbox" name="demo" /> Demo mode: do NOT send real emails (emails are only shown in the Mailbox, replies are typed in)</label>
-      <p><button disabled={busy}>{busy ? "Uploading…" : "Upload and start"}</button></p>
+      {live && (
+        <label style={{ fontWeight: 400 }}><input type="checkbox" name="confirm-live" required data-testid="confirm-live" /> I confirm: real emails will be sent to every guest in this file and to the host address. They cannot be recalled. (Tick &quot;Demo mode&quot; above to send nothing.)</label>
+      )}
+      <p><button disabled={busy} data-testid="upload-submit">{busy ? "Uploading…" : "Upload and start"}</button></p>
       {res && !res.ok && (
         <div className="banner bad" role="alert">
           <b>This file was NOT accepted. Nothing was sent to any guest.</b>

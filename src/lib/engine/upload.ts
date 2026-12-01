@@ -6,7 +6,7 @@ import * as T from "../templates";
 import { bulkInsert } from "../db/bulk";
 import { audit } from "./audit";
 import { baseUrl } from "./close";
-import { createEvent, EventAlreadyRunningError } from "./createEvent";
+import { createEvent } from "./createEvent";
 import { flushOutbox, queueMail } from "./outbox";
 
 export interface UploadResult {
@@ -15,6 +15,7 @@ export interface UploadResult {
   warnings: string[];
   hostNotified: boolean;
   eventPk?: string;
+  eventId?: string;
   dashboardUrl?: string;
 }
 
@@ -28,7 +29,7 @@ function rawEventId(buf: Buffer): string {
 }
 
 export async function handleUpload(
-  sql: Sql, file: Buffer, opts: { now: Date; emailMode: "dry_run" | "live"; replaceRunning?: boolean; live?: () => Promise<EmailAdapter> },
+  sql: Sql, file: Buffer, opts: { now: Date; emailMode: "dry_run" | "live"; live?: () => Promise<EmailAdapter> },
 ): Promise<UploadResult> {
   const result: IntakeResult = validateIntake(parseWorkbook(file));
   const dry = opts.emailMode === "dry_run";
@@ -49,16 +50,7 @@ export async function handleUpload(
     return { ok: false, errors: result.errors, warnings: result.warnings, hostNotified };
   }
 
-  let created;
-  try {
-    created = await createEvent(sql, result.event, result.guests, { now: opts.now, emailMode: opts.emailMode, warnings: result.warnings, replaceRunning: opts.replaceRunning });
-  } catch (e) {
-    if (e instanceof EventAlreadyRunningError) {
-      await audit(sql, null, "warn", "upload_blocked", e.message);
-      return { ok: false, errors: [e.message], warnings: result.warnings, hostNotified: false };
-    }
-    throw e;
-  }
+  const created = await createEvent(sql, result.event, result.guests, { now: opts.now, emailMode: opts.emailMode, warnings: result.warnings });
   // Every guest is emailed ONCE at the start (case rule 2). Queued first, then drained (live drains over a few ticks).
   const guestRows = await sql.query<any>("select g.id, c.name, c.email from guests g join guest_contacts c on c.guest_pk = g.id where g.event_pk = $1 order by g.position", [created.pk]);
   // One set-based insert (same idempotency key as queueMail: event, guest, kind, sequence). Nobody is on a do-not-contact list at the start.
@@ -68,5 +60,5 @@ export async function handleUpload(
     "on conflict (idempotency_key) do nothing");
   // demo: one set-based statement marks them all sent. live: send the first batch now (Gmail allows about 60 a minute); ticks drain the rest.
   await flushOutbox(sql, { dry_run: dryRunAdapter, live: opts.live }, dry ? 500 : 30);
-  return { ok: true, errors: [], warnings: result.warnings, hostNotified: false, eventPk: created.pk, dashboardUrl: `${baseUrl()}/e/${created.dashboardToken}` };
+  return { ok: true, errors: [], warnings: result.warnings, hostNotified: false, eventPk: created.pk, eventId: result.event.eventId, dashboardUrl: `${baseUrl()}/e/${created.dashboardToken}` };
 }

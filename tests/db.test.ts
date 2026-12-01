@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createTestDb, type Sql } from "../src/lib/db";
-import { createEvent, EventAlreadyRunningError } from "../src/lib/engine/createEvent";
+import { createEvent } from "../src/lib/engine/createEvent";
 
 let sql: Sql;
 beforeEach(async () => {
@@ -54,15 +54,17 @@ describe("data model + createEvent", () => {
     expect((await sql.query("select closes_at from events where id = $1", [c1.pk]))[0]!.closes_at.toISOString()).toBe("2026-12-01T11:00:00.000Z");
   });
 
-  it("O16: a running event_id blocks a second upload unless replace is set", async () => {
-    await createEvent(sql, ev(), guests, { now, emailMode: "dry_run" });
-    await expect(createEvent(sql, ev(), guests, { now, emailMode: "dry_run" })).rejects.toBeInstanceOf(EventAlreadyRunningError);
-    const again = await createEvent(sql, ev(), guests, { now, emailMode: "dry_run", replaceRunning: true });
-    const st = await sql.query<{ status: string }>("select status from events order by created_at");
-    expect(st.map((s) => s.status).sort()).toEqual(["running", "superseded"]);
-    expect(again.dashboardToken.length).toBeGreaterThan(20);
-    const stillDue = await sql.query("select 1 from scheduled_actions a join events e on e.id = a.event_pk where e.status = 'superseded' and not a.done");
-    expect(stillDue).toHaveLength(0);
+  it("C4: every upload is a NEW event, even with the same event_id: nothing is shared, blocked or overwritten", async () => {
+    const first = await createEvent(sql, ev(), guests, { now, emailMode: "dry_run" });
+    const second = await createEvent(sql, ev(), guests, { now, emailMode: "dry_run" });
+    expect(second.pk).not.toBe(first.pk);
+    expect(second.dashboardToken).not.toBe(first.dashboardToken);
+    const st = await sql.query<{ status: string }>("select status from events");
+    expect(st.map((s) => s.status)).toEqual(["running", "running"]); // the first one is untouched
+    const timers = await sql.query<any>("select event_pk, count(*)::int n from scheduled_actions where not done group by event_pk");
+    expect(timers).toHaveLength(2); // each event keeps its own live timers
+    const g = await sql.query<any>("select event_pk, count(*)::int n from guests group by event_pk");
+    expect(g.map((x) => x.n)).toEqual([2, 2]);
   });
 
   it("unique guest_id per event and RLS enabled on every table", async () => {

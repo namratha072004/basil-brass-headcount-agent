@@ -52,12 +52,15 @@ describe("upload and bad files (evals 1 to 5)", () => {
     expect((await sql.query("select 1 from audit_log where level = 'error'")).length).toBeGreaterThan(0);
   });
 
-  it("O16: re-upload of a running event_id is blocked unless replace is ticked; nothing emailed on the block", async () => {
+  it("C4: uploading the same file twice makes two independent events; the second changes nothing in the first", async () => {
     const w = await setup({ guests: guests(2), event: ev(10) });
     const before = (await mails(w)).length;
     const r = await handleUpload(w.sql, makeWorkbook({ guests: guests(2), event: ev(10) }), { now: w.t0, emailMode: "dry_run" });
-    expect(r.ok).toBe(false);
-    expect((await mails(w)).length).toBe(before);
+    expect(r.ok).toBe(true);
+    expect(r.eventPk).not.toBe(w.eventPk);
+    expect((await mails(w)).length).toBe(before + 2); // only the new event's 2 invites were added
+    expect((await w.sql.query<any>("select status from events where id = $1", [w.eventPk]))[0].status).toBe("running");
+    expect((await w.sql.query<any>("select count(*)::int n from outbox where event_pk = $1", [w.eventPk]))[0].n).toBe(2);
   });
 });
 

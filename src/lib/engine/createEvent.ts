@@ -5,12 +5,6 @@ import type { EventInput, GuestInput } from "../intake/validate";
 import { bulkInsert } from "../db/bulk";
 import { audit } from "./audit";
 
-export class EventAlreadyRunningError extends Error {
-  constructor(public eventId: string) {
-    super(`${eventId} is still running. Wait for it to close, stop it, or tick "replace the running event" on the upload form.`);
-  }
-}
-
 export interface CreatedEvent {
   pk: string;
   dashboardToken: string;
@@ -22,27 +16,16 @@ const addMinutes = (d: Date, m: number) => new Date(d.getTime() + m * 60_000);
 
 /**
  * Persist a VALIDATED event: event row, guests (no personal data), guest_contacts (name+email, separate),
- * and the timers as due_at rows. Sends nothing (invites are queued by the caller). O16: a still-running
- * event with the same event_id blocks the upload unless replace=true.
+ * and the timers as due_at rows. Sends nothing (invites are queued by the caller). Every upload is a NEW event (C4):
+ * nothing is shared with, or overwritten in, any earlier event, even one with the same event_id.
  */
 export async function createEvent(
   sql: Sql,
   event: EventInput,
   guests: GuestInput[],
-  opts: { now: Date; emailMode: "dry_run" | "live"; warnings?: string[]; replaceRunning?: boolean },
+  opts: { now: Date; emailMode: "dry_run" | "live"; warnings?: string[] },
 ): Promise<CreatedEvent> {
   return sql.tx(async (tx) => {
-    const running = await tx.query<{ id: string }>("select id from events where event_id = $1 and status = 'running'", [event.eventId]);
-    if (running.length) {
-      if (!opts.replaceRunning) throw new EventAlreadyRunningError(event.eventId);
-      for (const old of running) {
-        await tx.query("update events set status = 'superseded' where id = $1", [old.id]);
-        await tx.query("update scheduled_actions set done = true, done_at = now() where event_pk = $1 and not done", [old.id]);
-        await tx.query("update outbox set status = 'suppressed', error = 'event replaced' where event_pk = $1 and status = 'queued'", [old.id]);
-        await audit(tx, old.id, "warn", "event_replaced", `Replaced by a new upload of ${event.eventId}; timers cancelled, nothing was emailed about it.`);
-      }
-    }
-
     const token = randomBytes(18).toString("base64url");
     const closesAt = addMinutes(opts.now, event.rsvpWindowMinutes);
     const [row] = await tx.query<{ id: string }>(
