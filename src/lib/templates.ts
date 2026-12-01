@@ -48,3 +48,64 @@ export function escalation(p: { eventId: string; eventName: string; guestId: str
   ].join("\n");
   return { subject: subjectFor(p.eventId, `ESCALATION [${p.guestId}]`), body };
 }
+
+// ---------------- guest emails ----------------
+const hi = (name: string) => (name?.trim() ? `Hello ${name.trim().split(/\s+/)[0]},` : "Hello,");
+const REPLY_LINE = "Just reply to this email in your own words.";
+
+export function invite(p: { eventId: string; eventName: string; guestName: string }): Mail {
+  return {
+    subject: subjectFor(p.eventId, `You are invited: ${p.eventName}`),
+    body: [
+      hi(p.guestName), "",
+      `You are invited to ${p.eventName}. Please tell us:`,
+      "1. Are you coming?",
+      "2. Are you bringing anyone? If so, how many?",
+      "3. For you and for each person you bring: Veg, Non-veg or Jain? Also tell us about any allergy.",
+      "", REPLY_LINE,
+    ].join("\n"),
+  };
+}
+export function reminder(p: { eventId: string; eventName: string; guestName: string; n: number }): Mail {
+  return {
+    subject: subjectFor(p.eventId, `Reminder${p.n > 1 ? " (2)" : ""}: please RSVP for ${p.eventName}`),
+    body: [hi(p.guestName), "", `We have not heard from you yet about ${p.eventName}. Are you coming, are you bringing anyone, and any dietary needs (Veg, Non-veg, Jain, allergy)?`, "", REPLY_LINE].join("\n"),
+  };
+}
+export function clarify(p: { eventId: string; eventName: string; guestName: string }): Mail {
+  return {
+    subject: subjectFor(p.eventId, `Quick question about ${p.eventName}`),
+    body: [hi(p.guestName), "", "Thank you for your reply, but we could not tell from it whether you are coming. Could you answer yes or no? If yes, tell us how many people you are bringing and any dietary needs (Veg, Non-veg, Jain, allergy).", "", "If we do not hear back we will have to count you as not attending."].join("\n"),
+  };
+}
+const plusWord = (n: number) => (n === 1 ? "Your plus-one is" : `Your ${n} plus-ones are`);
+export function seatConfirmed(p: { eventId: string; eventName: string; guestName: string; seats: number; vipExtra: number }): Mail {
+  const who = p.seats === 1 ? "Your seat is confirmed." : `Your seat and ${p.seats - 1} guest seat${p.seats - 1 > 1 ? "s are" : " is"} confirmed.`;
+  const extra = p.vipExtra > 0 ? ` The host will get in touch with you about the additional guest${p.vipExtra > 1 ? "s" : ""}.` : "";
+  return { subject: subjectFor(p.eventId, `Seat confirmed for ${p.eventName}`), body: [hi(p.guestName), "", who + extra, "", "We look forward to seeing you."].join("\n") };
+}
+export function waitlistPartial(p: { eventId: string; eventName: string; guestName: string; waitlisted: number }): Mail {
+  return { subject: subjectFor(p.eventId, `Waitlist update for ${p.eventName}`), body: [hi(p.guestName), "", `Your seat is confirmed. ${plusWord(p.waitlisted)} on the waitlist.`, "We will write to you if a seat opens up."].join("\n") };
+}
+export function waitlisted(p: { eventId: string; eventName: string; guestName: string }): Mail {
+  return { subject: subjectFor(p.eventId, `You are on the waitlist for ${p.eventName}`), body: [hi(p.guestName), "", "The venue is full, so you are on the waitlist. We will write to you if a seat opens up."].join("\n") };
+}
+export function movedUp(p: { eventId: string; eventName: string; guestName: string; onlyPlusOnes: boolean; seats: number }): Mail {
+  const line = p.onlyPlusOnes ? "Good news: your plus-one now has a seat." : "Good news: you have moved from the waitlist to attending.";
+  return { subject: subjectFor(p.eventId, `Good news for ${p.eventName}`), body: [hi(p.guestName), "", line, `Total seats for you: ${p.seats}.`].join("\n") };
+}
+
+// ---------------- host and caterer emails ----------------
+export function validationError(p: { eventId: string; errors: string[]; warnings: string[] }): Mail {
+  return {
+    subject: subjectFor(p.eventId, "Problem with your uploaded file: nothing was sent"),
+    body: ["Your file could not be used, so NOTHING was sent to any guest. Please fix these problems and upload it again:", "", ...p.errors.map((e) => `- ${e}`), ...(p.warnings.length ? ["", "Also note:", ...p.warnings.map((w) => `- ${w}`)] : [])].join("\n"),
+  };
+}
+export function hostNotice(p: { eventId: string; eventName: string; text: string; dashboardUrl?: string }): Mail {
+  return { subject: subjectFor(p.eventId, "Needs your review"), body: [`${p.text}`, ...(p.dashboardUrl ? ["", `Dashboard: ${p.dashboardUrl}`] : [])].join("\n") };
+}
+/** D9: the caterer gets the total headcount ONLY. No names, no dietary detail. */
+export function caterer(p: { eventId: string; eventName: string; total: number }): Mail {
+  return { subject: subjectFor(p.eventId, "Headcount"), body: `Headcount for ${p.eventName}: ${p.total}` };
+}

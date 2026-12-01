@@ -5,6 +5,7 @@ Last updated: 2026-12-01 by Claude Code (Sonnet 5.5) session 1, on the owner's M
 ## Status
 - Stage 0 (FIRST TASKS): done, pushed.
 - Stage 1 (data model and intake): done. Schema (12 tables, RLS on), PGlite + pg drivers, Excel parsing (SheetJS), full validation (case rule 13, O2, O4, O13), createEvent (persists event/guests/contacts, schedules timers as due_at rows, O11, O16). 26 unit tests pass. NOT yet built: upload page, host error email (stage 3 wires the validation-error template), invites.
+- Stage 3 (engine): done and tested with a SCRIPTED reader (75 tests pass). Live Gmail adapter is written but never run. Reply Reader (Gemini) is stage 4.
 - Stage 2 (pure logic): done. Seat allocator (src/lib/logic/seating.ts: D1 to D4, recomputed each time, throws if capacity is ever exceeded), final tally (tally.ts), Final headcount + ESCALATION composers (src/lib/templates.ts, which will hold ALL email templates). 46 unit tests total pass (20 new: evals 11-14, 18-23, 25, 26, 31-34 at logic level, 500-case random capacity property, order-stability property).
 - Nothing is deployed. No keys have been added. The GitHub repo is private (see "Manual steps").
 - Skill Step 0 note: the live playbook doc (Claude Docs id 04862188-...) could not be read from this session (access denied), so the snapshot inside `skills/mesa-ai-build-checks-and-guardrails/references/playbook-snapshot.md` (update log to 29 Nov 2026) was used. Nothing from the live doc is used.
@@ -17,11 +18,11 @@ Target map (must match the code; updated when stages land). Source: BasilBrass_C
 | Event Host | Trigger | Uploads the Excel file (Guests + Event). The only trigger. | not yet |
 | Excel Intake | Input | Reads both sheets. Bad file: host told, nothing to guests. | PARTLY (stage 1): parse + validate done and tested (src/lib/intake/validate.ts); host email + screen wiring at stages 3 and 5 |
 | Event State | Context | Capacity, gap, window; per guest status, plus-ones, diet, reminders_sent, clarify_sent. | YES (stage 1): tables events, guests, guest_contacts, scheduled_actions etc. (src/lib/db/schema.ts) |
-| Guests | Input | Reply by email in own words; the inbox passes each reply on. | not yet |
-| Timer & Router (code, no AI) | Processing | due_at timers (reminder after gap, max 2; window close), match reply to guest, skip declined/opted-out. | not yet |
+| Guests | Input | Reply by email in own words; the inbox passes each reply on. | YES in dry_run (inbound_replies + simulate form at stage 5); live inbox reading written, untested |
+| Timer & Router (code, no AI) | Processing | due_at timers (reminder after gap, max 2; window close), match reply to guest, skip declined/opted-out. | YES (stage 3: engine/tick.ts, replies.ts; tested) |
 | Reply Reader (LLM) | AI | Reads free text: coming, plus-ones, Veg/Non-veg/Jain, allergy, opt-out, unclear. | not yet |
-| Seat Allocator (code, no AI) | Output | 2 seats per VIP, then reply order within capacity, extra plus-ones waitlisted, release at close, final tally. | LOGIC YES (stage 2: seating.ts + tally.ts, unit tested); not yet wired to replies (stage 3) |
-| Email Sender | Output | Invite, reminders, clarify, waitlist, seat-confirmed, moved-up; subject starts [EV-xx]; never a decliner. | not yet |
+| Seat Allocator (code, no AI) | Output | 2 seats per VIP, then reply order within capacity, extra plus-ones waitlisted, release at close, final tally. | YES (stages 2-3, wired and tested) |
+| Email Sender | Output | Invite, reminders, clarify, waitlist, seat-confirmed, moved-up; subject starts [EV-xx]; never a decliner. | YES (stage 3: outbox.ts + templates.ts; tested) |
 | Review Gate (Event Host) | Output (human gate) | Gets Final headcount and ESCALATION; sees dashboard; approves or holds. | not yet |
 | Caterer | Output | One email, total headcount only, after approval. | not yet |
 
@@ -79,7 +80,7 @@ GitHub (account: namratha072004, `gh auth login` done); Supabase project (DATABA
 ## Session handoff
 Last updated by: Claude Code (Sonnet 5.5), owner's MacBook, 2026-12-01
 In progress (half-finished): nothing.
-Next step: Stage 3 (email adapter dry_run default, templates for all emails, outbox with idempotency, /api/tick, reminders, clarification, suppression, reply router; the reply READER is stubbed behind an interface until stage 4).
+Next step: Stage 4 (Gemini Reply Reader, prompt file, cost log + kill switch), then stage 5 (dashboard + approval + routes), stage 6 (evals, CI, deploy).
 Gotchas the next session must know:
 - The project lives in the subfolder `basil-brass-headcount-agent/` of BasilBrass_Events; the reference files stay in the parent folder and must not be edited.
 - No Docker here: local database is PGlite (real Postgres in WASM), production is Supabase Postgres via `pg`. SQL must stay portable between the two (no Supabase-only extensions in app queries).

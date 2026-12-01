@@ -1,6 +1,6 @@
 # Guardrail audit
 
-Last audited: 2026-12-01 after stage 2 (rows move to "present" only after code exists and a test or eval proves it)
+Last audited: 2026-12-01 after stage 3 (rows move to "present" only after code exists and a test or eval proves it)
 
 Status values: present / weak / missing. "Planned (stage N)" counts as missing until built.
 
@@ -16,12 +16,12 @@ Status values: present / weak / missing. "Planned (stage N)" counts as missing u
 | Token and cost logging | missing (stage 4-5) | llm_calls table | model, input tokens, output tokens, cost (INR) per call. |
 | Secrets only in .env, .gitignore set | present (stage 0) | .gitignore, .env.example | Checked before every push (diff scan). Secret scanning: enable GitHub push protection (manual step). |
 | Evals exist and pass before deploy | missing (stage 6) | evals/, CI | Deterministic evals in CI; Reply Reader evals need keys (see below). |
-| Never email a decliner or opt-out | missing (stage 3) | do_not_contact table checked inside the single send function | Check lives in the one function that sends; eval 6 and 7 critical. |
+| Never email a decliner or opt-out | present (stage 3; evals 6, 7 as scenario tests) | do_not_contact table checked inside the single send function | Check lives in the one function that sends; eval 6 and 7 critical. |
 | Never contact the caterer without host approval | missing (stage 5) | approvals table, send_caterer_headcount tool | Approving twice sends once (idempotency key). Eval 17, 28, 29. |
-| Nothing to guests on a bad file | weak (stage 1: validation proven by 17 unit tests; the "zero emails" proof needs the send path, stage 3 evals 2-5) | src/lib/intake/validate.ts returns ok=false and no event/guests objects, so nothing can be created | Whole-file block, all errors collected. |
+| Nothing to guests on a bad file | present (validation tests + engine tests for evals 2-5 show zero guest emails) | src/lib/intake/validate.ts returns ok=false and no event/guests objects, so nothing can be created | Whole-file block, all errors collected. |
 | No answer beats a wrong answer; unclear stays unclear | missing (stage 4) | reader prompt, schema validation, review queue | Reader may answer "unclear"; failures after 3 retries go to review, never auto-decided. |
 | Capacity never exceeded | present (stage 2) | allocateSeats throws if seatsUsed > capacity; 500-case random property test; evals 11, 12 | Guests and plus-ones together. |
-| Idempotent sends | missing (stage 3) | outbox.idempotency_key unique | (event, guest, type, sequence). |
+| Idempotent sends | present (stage 3; double-tick test) | outbox.idempotency_key unique | (event, guest, type, sequence). |
 | Personal data apart, out of prompts | weak (stage 1 done: guests table holds no name/email, tested; reader part at stage 4) | guest_contacts table; reader receives reply text only | Delete guest personal data within 30 days of use (documented requirement, India DPDP as taught); purge job planned. |
 | Test and production data separate | missing (stage 6) | separate Supabase project/DB; dry_run flag on every outbox row | Local dev uses PGlite, never the production database. |
 | Allergy handling | missing (stage 2, 4) | reader flags unclear allergy; review queue | A wrong allergy count is a safety risk: unclear mention flagged to host, never guessed. |

@@ -28,6 +28,7 @@ create table if not exists guests (
   id uuid primary key default gen_random_uuid(),
   event_pk uuid not null references events(id) on delete cascade,
   guest_id text not null,
+  position int not null default 0,
   vip boolean not null default false,
   reply_status text not null default 'no_reply' check (reply_status in ('coming','declined','unclear','opted_out','no_reply')),
   plus_ones int not null default 0,
@@ -41,6 +42,7 @@ create table if not exists guests (
   waitlisted_plus_ones int not null default 0,
   vip_extra_plus_ones int not null default 0,
   seats_told int not null default 0,
+  notice text not null default 'none',
   unique (event_pk, guest_id)
 );
 
@@ -82,6 +84,7 @@ create table if not exists outbox (
   dry_run boolean not null default true,
   idempotency_key text not null unique,
   attempts int not null default 0,
+  claimed_at timestamptz,
   error text,
   created_at timestamptz not null default now(),
   sent_at timestamptz

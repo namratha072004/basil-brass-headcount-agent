@@ -53,8 +53,8 @@ export async function createEvent(
     );
     const pk = row!.id;
 
-    for (const g of guests) {
-      const [gr] = await tx.query<{ id: string }>("insert into guests (event_pk, guest_id, vip) values ($1,$2,$3) returning id", [pk, g.guestId, g.vip]);
+    for (const [i, g] of guests.entries()) {
+      const [gr] = await tx.query<{ id: string }>("insert into guests (event_pk, guest_id, vip, position) values ($1,$2,$3,$4) returning id", [pk, g.guestId, g.vip, i]);
       await tx.query("insert into guest_contacts (guest_pk, name, email) values ($1,$2,$3)", [gr!.id, g.name, g.email]);
       // O11: reminder n is due n gaps after the first email; only reminders strictly before close are scheduled.
       for (let n = 1; n <= MAX_REMINDERS; n++) {
