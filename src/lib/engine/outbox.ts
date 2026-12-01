@@ -106,7 +106,7 @@ export async function flushOutbox(sql: Sql, adapters: { dry_run: EmailAdapter; l
     if (res.ok) {
       // the single-use approval link must not stay readable in a live mailbox log
       const body = !row.dry_run && row.kind === "final_headcount" ? String(row.body).replace(/\?t=[A-Za-z0-9_-]+/g, "?t=[removed after sending]") : row.body;
-      await sql.query("update outbox set status = 'sent', sent_at = now(), body = $2, error = null where id = $1", [row.id, body]);
+      await sql.query("update outbox set status = 'sent', sent_at = now(), body = $2, error = null, gmail_message_id = $3, thread_id = $4 where id = $1", [row.id, body, res.providerId ?? null, res.threadId ?? null]);
       out.sent++;
     } else if (res.permanent || attempts >= RETRY_CAPS.emailSend) {
       // permanent error, or retry cap reached: abort and escalate (never loop)

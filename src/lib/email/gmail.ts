@@ -58,7 +58,7 @@ export function createGmailAdapter(): EmailAdapter {
           headers: { authorization: `Bearer ${await accessToken()}`, "content-type": "application/json" },
           body: JSON.stringify({ raw: b64url(raw) }),
         });
-        if (r.ok) return { ok: true, providerId: ((await r.json()) as { id?: string }).id };
+        if (r.ok) { const j = (await r.json()) as { id?: string; threadId?: string }; return { ok: true, providerId: j.id, threadId: j.threadId }; }
         const text = await r.text();
         // 401/403 (auth, not rate limit) and 400 are permanent; 429/5xx and "rate limit" 403 are transient
         const transient = r.status === 429 || r.status >= 500 || /rate limit/i.test(text);
@@ -90,7 +90,7 @@ export function createGmailAdapter(): EmailAdapter {
         const parts: any[] = j.payload?.parts ? j.payload.parts : [j.payload];
         const textPart = parts.find((p) => p?.mimeType === "text/plain") ?? parts[0];
         const data = textPart?.body?.data ? Buffer.from(textPart.body.data, "base64url").toString("utf8") : "";
-        out.push({ messageId: String(j.id), from: h("from"), subject: h("subject"), body: data, receivedAt: new Date(Number(j.internalDate) || Date.now()) });
+        out.push({ messageId: String(j.id), from: h("from"), subject: h("subject"), body: data, receivedAt: new Date(Number(j.internalDate) || Date.now()), threadId: j.threadId ? String(j.threadId) : null, inReplyTo: h("in-reply-to") || null });
         // mark as read so it is not fetched again (idempotency also enforced by inbound_replies.message_id unique)
         await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}/modify`, { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ removeLabelIds: ["UNREAD"] }) });
       }

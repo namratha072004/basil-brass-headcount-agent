@@ -4,7 +4,7 @@ export interface OutboundMail {
   subject: string;
   body: string;
 }
-export type SendResult = { ok: true; providerId?: string } | { ok: false; error: string; permanent: boolean };
+export type SendResult = { ok: true; providerId?: string; threadId?: string } | { ok: false; error: string; permanent: boolean };
 
 export interface InboundMail {
   messageId: string;
@@ -12,6 +12,9 @@ export interface InboundMail {
   subject: string;
   body: string;
   receivedAt: Date;
+  /** the conversation this mail belongs to (Gmail thread id) and the Message-ID it answers: used to match a reply to the invitation it answers */
+  threadId?: string | null;
+  inReplyTo?: string | null;
 }
 
 export interface EmailAdapter {

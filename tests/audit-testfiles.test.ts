@@ -67,6 +67,36 @@ d("owner's test files, demo mode", () => {
     expect((await sql.query<any>("select count(*)::int n from outbox where not dry_run"))[0].n).toBe(0);
   });
 
+  it("EV-01 end to end (demo): invites, decliner never emailed again, ONE clarify, final headcount, silent VIP blocks approval until acknowledged, approving twice sends once", async () => {
+    const { issueApprovalToken, approveHeadcount } = await import("../src/lib/engine/approve");
+    const sql = await createTestDb();
+    const buf = readFileSync(F("EV-01_Annual_Client_Dinner"));
+    const plan = validateIntake(parseWorkbook(buf)).plans![0]!;
+    expect((await handleUpload(sql, buf, { now: t0, emailMode: "dry_run" })).ok).toBe(true);
+    expect((await sql.query<any>("select count(*)::int n from outbox where kind='invite'"))[0].n).toBe(plan.guests.length); // every guest invited once
+    const vips = plan.guests.filter((g) => g.vip), others = plan.guests.filter((g) => !g.vip);
+    const reader = scriptedReader({ yes: P({ attendance: "coming", plus_ones: 0 }), no: P({ attendance: "declined" }), maybe: P({ attendance: "unclear" }) });
+    let n = 0; const say = async (email: string, text: string) => { const id = await storeInbound(sql, { from: email, subject: "Re: [EV-01] x", body: text, receivedAt: new Date(t0.getTime() + (++n) * 1000) }); await processInbound({ sql, reader }, id!); };
+    for (const v of vips.slice(1)) await say(v.email, "yes"); // one VIP stays silent
+    const decliner = others[0]!, maybe = others[1]!;
+    await say(decliner.email, "no"); await say(maybe.email, "maybe"); await say(maybe.email, "maybe"); // second unclear: still only ONE clarifying email
+    const at = async (min: number) => { await sql.query("update events set clock_offset_seconds = $1", [min * 60]); await tick({ sql, reader, now: t0 }); };
+    await at(16); await at(31); await at(46);
+    const toDecliner = await sql.query<any>("select kind from outbox where to_address = $1 and kind <> 'invite'", [decliner.email]); expect(toDecliner).toEqual([]); // never emailed again
+    expect((await sql.query<any>("select count(*)::int n from outbox where to_address = $1 and kind='clarify'", [maybe.email]))[0].n).toBe(1);
+    expect((await sql.query<any>("select max(sequence)::int m from outbox where kind='reminder'"))[0].m).toBeLessThanOrEqual(2);
+    const [e] = await sql.query<any>("select dashboard_token, status from events"); expect(e.status).toBe("closed");
+    expect((await sql.query<any>("select count(*)::int n from outbox where kind='final_headcount'"))[0].n).toBe(1);
+    expect((await sql.query<any>("select count(*)::int n from outbox where kind='escalation'"))[0].n).toBe(1);
+    expect((await sql.query<any>("select count(*)::int n from outbox where kind='caterer'"))[0].n).toBe(0); // nothing before approval
+    const tok = (await issueApprovalToken(sql, e.dashboard_token))!;
+    const blocked = await approveHeadcount(sql, e.dashboard_token, tok, { ackEscalations: false, catererEmail: "caterer@example.com", now: t0 }); expect(blocked.status).toBe("needs_ack");
+    expect((await sql.query<any>("select count(*)::int n from outbox where kind='caterer'"))[0].n).toBe(0);
+    const ok = await approveHeadcount(sql, e.dashboard_token, tok, { ackEscalations: true, catererEmail: "caterer@example.com", now: t0 }); expect(ok.status).toBe("sent");
+    const again = await approveHeadcount(sql, e.dashboard_token, tok, { ackEscalations: true, catererEmail: "caterer@example.com", now: t0 }); expect(["already", "invalid_token"]).toContain(again.status);
+    const cat = await sql.query<any>("select body, subject from outbox where kind='caterer'"); expect(cat).toHaveLength(1); expect(cat[0].body).toMatch(/^Headcount for .*: \d+$/); expect(cat[0].subject.startsWith("[EV-01]")).toBe(true);
+  });
+
   it("LIVE_TEST files validate but are NOT started here (demo only)", () => {
     const r = validateIntake(parseWorkbook(readFileSync(F("LIVE_TEST_2_guests"))));
     expect(r.ok).toBe(true); // validated in memory only: nothing uploaded, nothing sent

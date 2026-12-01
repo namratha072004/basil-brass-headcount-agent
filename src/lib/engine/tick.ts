@@ -24,7 +24,7 @@ export async function tickEvent(deps: TickDeps, eventPk: string): Promise<{ repl
   if (ev.email_mode === "live" && deps.live) {
     try {
       const ad = await deps.live();
-      for (const m of (await ad.fetchInbound?.()) ?? []) await storeInbound(sql, { from: m.from, subject: m.subject, body: m.body, receivedAt: m.receivedAt, messageId: m.messageId });
+      for (const m of (await ad.fetchInbound?.()) ?? []) await storeInbound(sql, { from: m.from, subject: m.subject, body: m.body, receivedAt: m.receivedAt, messageId: m.messageId, threadId: m.threadId, inReplyTo: m.inReplyTo });
     } catch (e: any) { await audit(sql, eventPk, "error", "inbox_read_failed", String(e.message)); }
   }
   let replies = 0;

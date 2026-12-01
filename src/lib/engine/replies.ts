@@ -40,13 +40,13 @@ async function finish(sql: Sql, replyId: string, kind: string | null, outcome: s
   await sql.query("update inbound_replies set processed = true, outcome = $2, kind = coalesce($3, kind), parsed = $4::jsonb where id = $1", [replyId, outcome, kind, parsed ? JSON.stringify(parsed) : null]);
 }
 
-export interface InboundInput { from: string; subject: string; body: string; receivedAt: Date; messageId?: string | null }
+export interface InboundInput { from: string; subject: string; body: string; receivedAt: Date; messageId?: string | null; threadId?: string | null; inReplyTo?: string | null }
 
 /** Store a raw inbound mail (dedupe by message id). Matching and reading happen in processInbound. */
 export async function storeInbound(sql: Sql, m: InboundInput): Promise<string | null> {
   const r = await sql.query<{ id: string }>(
-    `insert into inbound_replies (from_address, subject, body, received_at, message_id) values ($1,$2,$3,$4,$5)
-     on conflict (message_id) do nothing returning id`, [extractAddress(m.from), m.subject, m.body, m.receivedAt, m.messageId ?? null]);
+    `insert into inbound_replies (from_address, subject, body, received_at, message_id, thread_id, in_reply_to) values ($1,$2,$3,$4,$5,$6,$7)
+     on conflict (message_id) do nothing returning id`, [extractAddress(m.from), m.subject, m.body, m.receivedAt, m.messageId ?? null, m.threadId ?? null, m.inReplyTo ?? null]);
   return r[0]?.id ?? null;
 }
 
@@ -54,7 +54,17 @@ type Match = { kind: "ok"; guest: any; event: any } | { kind: "none"; eventPk: s
 
 export const extractRef = (subject: string) => /\(ref ([a-z0-9]{5})\)/i.exec(subject)?.[1]?.toLowerCase() ?? null;
 
-export async function matchReply(sql: Sql, fromAddr: string, subject: string): Promise<Match> {
+export async function matchReply(sql: Sql, fromAddr: string, subject: string, threadId: string | null = null): Promise<Match> {
+  // 1) The conversation the reply belongs to: the invitation/reminder WE sent in that thread names exactly one guest, even when the reply comes from another address.
+  if (threadId) {
+    const t = await sql.query<any>(
+      `select distinct g.id as gid, e.id as e_pk from outbox o join guests g on g.id = o.guest_pk join events e on e.id = o.event_pk
+        where o.thread_id = $1 and o.guest_pk is not null and e.status in ('running','closed','approved')`, [threadId]);
+    if (t.length === 1) {
+      const [guest] = await sql.query<any>("select * from guests where id = $1", [t[0].gid]);
+      return { kind: "ok", guest, event: await getEvent(sql, t[0].e_pk) };
+    }
+  }
   const prefix = extractEventId(subject);
   const ref = extractRef(subject);
   if (ref) {
@@ -100,7 +110,7 @@ export async function processInbound(deps: ProcessDeps, replyId: string, opts: {
     // dry_run Simulate: the form already names the exact guest, so no address matching is needed (and none can be ambiguous)
     const [g] = await sql.query<any>("select * from guests where id = $1", [opts.guestPk]);
     m = g ? { kind: "ok", guest: g, event: await getEvent(sql, g.event_pk) } : { kind: "none", eventPk: null, reason: "unknown guest", replyKind: "unmatched" };
-  } else m = await matchReply(sql, rep.from_address, rep.subject);
+  } else m = await matchReply(sql, rep.from_address, rep.subject, rep.thread_id ?? null);
   if (mailKind !== "normal") {
     let evPk: string | null = m.kind === "ok" ? m.event.id : m.eventPk;
     let guestPk: string | null = m.kind === "ok" ? m.guest.id : null;
