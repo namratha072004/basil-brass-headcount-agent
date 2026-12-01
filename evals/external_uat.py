@@ -33,25 +33,35 @@ def upload(fname, demo=True):
     try: j = json.loads(b)
     except Exception: j = {"ok": False, "errors": [b[:200]]}
     return s, j
+KIND_BACK = {"Invite": "invite", "Clarify": "clarify", "Waitlist": "waitlist", "Seat confirmed": "seat_confirmed", "Moved up": "moved_up", "Final headcount": "final_headcount", "ESCALATION": "escalation", "Caterer": "caterer", "Validation error": "validation_error", "Host notice": "host_notice"}
+_MB = {}
 def mailbox(path):
     s, h, _ = req(B + path + "?tab=mailbox"); h = clean(h); out = []
-    for m in re.finditer(r'<summary><b>([^<]*)</b> <span class="pill">(\w+)</span> <span class="pill">(\w+)</span> <small>to ([^<]*?) ·[^<]*</small></summary><pre>(.*?)</pre>', h, re.S):
-        out.append({"subject": H.unescape(m.group(1)), "kind": m.group(2), "status": m.group(3), "to": H.unescape(m.group(4)).strip(), "body": text(m.group(5))})
+    rows = re.findall(r'<a href="([^"]*\?tab=(?:mailbox|emails)&amp;m=([0-9a-f-]+))"[^>]*>.*?<div class="small mute">[^<]*? · (\w+)</div></a>', h, re.S)
+    for href, mid, status in reversed(rows):
+        k = (path, mid)
+        if k not in _MB or _MB[k]["status"] != status or status in ("queued", "sending"):
+            _, d, _ = req(B + path + "?tab=mailbox&m=" + mid); d = clean(d)
+            m = re.search(r'To ([^ ]+?) · .*?<span class="chip neutral">([^<]+)</span></p><h3[^>]*>(.*?)</h3><pre>(.*?)</pre>', d, re.S)
+            if not m: continue
+            chip = H.unescape(m.group(2)); kind = "reminder" if chip.startswith("Reminder") else KIND_BACK.get(chip, chip)
+            _MB[k] = {"subject": H.unescape(m.group(3)), "kind": kind, "status": status, "to": H.unescape(m.group(1)).strip(), "body": text(m.group(4))}
+        out.append(_MB[k])
     return out
-def dash(path): return req(B + path)[1]
+def dash(path): return "".join(req(B + path + t)[1] for t in ("", "?tab=closeout", "?tab=mailbox"))
 def preview_lines(h):
-    m = re.search(r"Final headcount.*?<pre>(.*?)</pre>", clean(h), re.S); return [l for l in text(m.group(1)).split("\n") if re.match(r"G\d+ \|", l)] if m else []
+    m = re.search(r'data-testid="final-list">(.*?)</pre>', clean(h), re.S); return [l for l in text(m.group(1)).split("\n") if re.match(r"G\d+ \|", l)] if m else []
 def guest_ids(h): return re.findall(r'<option value="([^"]+)">(G\d+)', clean(h))
 def simulate(path, tok, gid_map, g, msg):
     h = dash(path); f = [x for x in forms(h) if 'name="text"' in x[1]][0]; return act(B + path, f, {"token": tok, "guest": gid_map[g], "text": msg})
 def advance(path, tok, how="next"):
-    h = dash(path); f = [x for x in forms(h) if 'name="advance"' in x[1]]
+    h = req(B + path)[1]; f = [x for x in forms(h) if 'name="advance"' in x[1]]
     if not f: return False
     act(B + path, f[0], {"token": tok, "advance": how}); return True
 def run_to_close(path, tok, limit=12):
     for _ in range(limit):
         if not advance(path, tok): break
-    return re.search(r'<span class="pill">(\w+)</span>', clean(dash(path))).group(1)
+    t = text(req(B + path)[1]); return "closed" if ("Awaiting approval" in t or "Approved and sent" in t) else ("running" if "Window open" in t else "other")
 def finals(path):
     f = [m for m in mailbox(path) if m["kind"] == "final_headcount"]; return f[0] if f else None
 def lines(m): return [l for l in m["body"].split("\n") if re.match(r"G\d+ \|", l)]

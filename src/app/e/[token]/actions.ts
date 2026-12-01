@@ -6,6 +6,7 @@ import { getAdapter } from "@/lib/email";
 import { approveHeadcount, setHold } from "@/lib/engine/approve";
 import { advanceClock } from "@/lib/engine/clock";
 import { eventByToken, resolveEscalation, resolveReview, setActualAttendance, simulateReply, stopEvent } from "@/lib/engine/host";
+import { parseSettings, updateSettings } from "@/lib/engine/settings";
 import { tick } from "@/lib/engine/tick";
 import { getReader } from "@/lib/reader";
 
@@ -62,4 +63,14 @@ export async function approveAction(fd: FormData) {
   const sql = await getDb();
   const r = await approveHeadcount(sql, token, t, { ackEscalations: fd.get("ack") === "on", catererEmail: String(fd.get("caterer") ?? ""), now: new Date(), live: () => getAdapter("live") });
   redirect(`/e/${token}/approve?t=${encodeURIComponent(t)}&r=${r.status}`);
+}
+
+/** Host edits venue capacity / reminder gap / RSVP window while the window is open. Result is shown on the Settings tab. */
+export async function settingsAction(fd: FormData) {
+  const token = String(fd.get("token")); const { sql, ev } = await need(token);
+  const p = parseSettings(fd);
+  const res = p.ok ? await updateSettings(sql, ev.id, p.value, new Date()) : p;
+  if (res.ok) await tick({ sql, reader: getReader(sql), now: new Date(), live: () => getAdapter("live") });
+  const q = res.ok ? `saved=${encodeURIComponent(res.changed.join("; ") || "nothing changed")}` : `err=${encodeURIComponent(res.errors.join(" "))}`;
+  revalidatePath(`/e/${token}`); redirect(`/e/${token}?tab=settings&${q}`);
 }

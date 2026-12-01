@@ -15,6 +15,13 @@ async function axe(page: Page, name: string) {
 
 test.describe.serial("screens", () => {
   let board = "";
+  test("S0 landing: hero first, then Let's get started leads to the upload", async ({ page }, info) => {
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: /right headcount/ })).toBeVisible();
+    await shot(page, "S0-landing", info.project.name); await axe(page, "S0-landing");
+    await page.getByRole("link", { name: "Let's get started" }).click();
+    await expect(page.getByTestId("event-file")).toBeVisible();
+  });
   test("S1 upload: invalid file shows every problem and nothing starts", async ({ page }, info) => {
     await page.goto("/");
     await expect(page.getByTestId("event-file")).toBeVisible();
@@ -42,7 +49,7 @@ test.describe.serial("screens", () => {
       await page.fill("#sim-text", text); await page.getByRole("button", { name: "Send reply" }).click(); await page.waitForLoadState("networkidle");
     }
     await shot(page, "S5-mailbox", info.project.name); await axe(page, "S5-mailbox");
-    await page.goto(board); await expect(page.getByRole("heading", { name: "Needs you" })).toBeVisible();
+    await page.goto(board); await expect(page.getByRole("heading", { name: "Confirmed VIPs (0)" })).toBeVisible(); await expect(page.getByRole("heading", { name: /Confirmed guests/ })).toBeVisible();
     await shot(page, "S2-board-replies", info.project.name); await axe(page, "S2-board-replies");
   });
   test("S2 guest table filters, S6 guest page", async ({ page }, info) => {
@@ -52,6 +59,20 @@ test.describe.serial("screens", () => {
     await page.getByRole("link", { name: /Isha|Asha|Raj|Kabir|Meera|Dev|Tara|Arjun|Vikram|Pooja|Neha/ }).first().click();
     await expect(page.getByText("Everything that happened")).toBeVisible();
     await shot(page, "S6-guest", info.project.name); await axe(page, "S6-guest");
+  });
+  test("S8 sidebar has four tabs; settings: bad rule blocked, good rule saved", async ({ page }, info) => {
+    await page.goto(board);
+    const nav = page.getByRole("navigation", { name: "Event sections" });
+    for (const n of ["Guests & headcount", "Host alerts", "Emails", "Settings"]) await expect(nav.getByRole("link", { name: new RegExp(n) })).toBeVisible();
+    await nav.getByRole("link", { name: /Settings/ }).click();
+    await page.getByLabel("RSVP window (minutes)").fill("5");
+    await page.getByTestId("save-rules").click();
+    await expect(page.getByText("Not saved.")).toBeVisible(); await expect(page.getByText(/shorter than the reminder gap/)).toBeVisible();
+    await shot(page, "S8-settings-error", info.project.name); await axe(page, "S8-settings-error");
+    await page.getByLabel("RSVP window (minutes)").fill("60"); await page.getByLabel("Venue capacity (seats)").fill("10");
+    await page.getByTestId("save-rules").click();
+    await expect(page.getByText("Saved.")).toBeVisible(); await expect(page.getByLabel("Venue capacity (seats)")).toHaveValue("10");
+    await shot(page, "S8-settings", info.project.name); await axe(page, "S8-settings");
   });
   test("close the window; S3 alerts, S4 close out, approve gate", async ({ page }, info) => {
     await page.goto(board);

@@ -19,12 +19,25 @@ export default async function Home() {
   const evs = mine.length ? (await Promise.all(mine.map((t) => sql.query<any>("select event_id, event_name, status, dashboard_token, email_mode, started_at, closes_at from events where dashboard_token = $1", [t])))).flat() : [];
   return (
     <>
-      <h1>New event</h1>
+      <section className="hero" aria-labelledby="h-hero">
+        <p className="eyebrow">Basil &amp; Brass Events</p>
+        <h1 id="h-hero">The right headcount, before the caterer asks.</h1>
+        <p className="lead">Upload one Excel file. The agent invites every guest, chases the ones who stay quiet, reads their replies, fills the seats and gives you one number to approve.</p>
+        <a className="btn big" href="#start">Let&apos;s get started</a>
+        <div className="steps" aria-label="How it works">
+          <div><b>1. Upload</b>One Excel file with your guests and your event rules. Nothing else to set up.</div>
+          <div><b>2. The agent works</b>Invites, at most two reminders, one clarifying email, seats with VIPs first.</div>
+          <div><b>3. You approve</b>You get the final list. The caterer gets one email, with the total only, after you say yes.</div>
+        </div>
+      </section>
+      <section id="start" aria-labelledby="h-new">
+      <h1 id="h-new" style={{ fontSize: 28 }}>New event</h1>
       <p className="mute" style={{ maxWidth: 760 }}>Upload the guest list for one event. The upload starts everything: every guest is invited, silent guests are reminded, replies are read, seats are allocated, and when the window closes you get the final headcount to check and approve.</p>
       {mode === "dry_run" && <div className="banner info"><b>Dry run.</b><span>Emails are written to the Mailbox. None are sent.</span></div>}
       {mode === "live" && <div className="banner bad"><b>Live.</b><span>Real emails are sent from the agency Gmail to every address in your file. You will confirm once before they go out. Tick &quot;Demo mode&quot; to send nothing.</span></div>}
       {readerProvider() === "mock" && <div className="banner warn"><b>Mock reader.</b><span>Replies are read by keyword rules, not the AI. Testing only.</span></div>}
       <UploadForm live={mode === "live"} />
+      </section>
 
       <section aria-labelledby="h-mine"><h2 id="h-mine">Your events</h2>
         {evs.length === 0 ? <p className="card mute">No events yet. Upload a file above and it appears here.</p> : <div className="row">{evs.map((e) => { const [label, tone] = STATUS[e.status] ?? [e.status, "neutral"]; return (
