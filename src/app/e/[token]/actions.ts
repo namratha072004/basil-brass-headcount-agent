@@ -1,0 +1,65 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { getDb } from "@/lib/db";
+import { getAdapter } from "@/lib/email";
+import { approveHeadcount, setHold } from "@/lib/engine/approve";
+import { advanceClock } from "@/lib/engine/clock";
+import { eventByToken, resolveEscalation, resolveReview, setActualAttendance, simulateReply, stopEvent } from "@/lib/engine/host";
+import { tick } from "@/lib/engine/tick";
+import { getReader } from "@/lib/reader";
+
+const need = async (token: string) => {
+  const sql = await getDb();
+  const ev = await eventByToken(sql, token);
+  if (!ev) throw new Error("Unknown event link");
+  return { sql, ev };
+};
+const back = (token: string, q = "") => { revalidatePath(`/e/${token}`); };
+
+export async function simulateAction(fd: FormData) {
+  const token = String(fd.get("token")); const { sql, ev } = await need(token);
+  const text = String(fd.get("text") ?? "").slice(0, 4000);
+  if (text.trim()) await simulateReply(sql, getReader(sql), ev, String(fd.get("guest")), text, new Date());
+  back(token);
+}
+export async function tickAction(fd: FormData) {
+  const token = String(fd.get("token")); const { sql, ev } = await need(token);
+  const mode = String(fd.get("advance") ?? "");
+  if (ev.email_mode === "dry_run") {
+    if (mode === "next") await advanceClock(sql, ev.id, new Date(), { toNextDue: true });
+    else if (mode) await advanceClock(sql, ev.id, new Date(), { minutes: Number(mode) });
+  }
+  await tick({ sql, reader: getReader(sql), now: new Date(), live: () => getAdapter("live") });
+  back(token);
+}
+export async function resolveReviewAction(fd: FormData) {
+  const token = String(fd.get("token")); const { sql, ev } = await need(token);
+  await resolveReview(sql, ev.id, String(fd.get("id")), String(fd.get("resolution") ?? ""));
+  back(token);
+}
+export async function resolveEscalationAction(fd: FormData) {
+  const token = String(fd.get("token")); const { sql, ev } = await need(token);
+  await resolveEscalation(sql, ev.id, String(fd.get("guest")), String(fd.get("note") ?? ""));
+  back(token);
+}
+export async function actualAction(fd: FormData) {
+  const token = String(fd.get("token")); const { sql, ev } = await need(token);
+  const v = String(fd.get("actual") ?? "").trim();
+  await setActualAttendance(sql, ev.id, /^\d+$/.test(v) ? Number(v) : null);
+  back(token);
+}
+export async function stopAction(fd: FormData) {
+  const token = String(fd.get("token")); const { sql, ev } = await need(token);
+  await stopEvent(sql, ev.id); back(token);
+}
+export async function holdAction(fd: FormData) {
+  const token = String(fd.get("token")); const { sql, ev } = await need(token);
+  await setHold(sql, ev.id, fd.get("held") === "1", String(fd.get("note") ?? "")); back(token);
+}
+export async function approveAction(fd: FormData) {
+  const token = String(fd.get("token")); const t = String(fd.get("t"));
+  const sql = await getDb();
+  const r = await approveHeadcount(sql, token, t, { ackEscalations: fd.get("ack") === "on", catererEmail: String(fd.get("caterer") ?? ""), now: new Date(), live: () => getAdapter("live") });
+  redirect(`/e/${token}/approve?t=${encodeURIComponent(t)}&r=${r.status}`);
+}

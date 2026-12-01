@@ -15,6 +15,8 @@ async function open(): Promise<Sql> {
     // Fail loudly on a serverless host: a local file database would silently lose data there.
     if (process.env.VERCEL) throw new Error("DATABASE_URL is not set. Set the Supabase pooler connection string in the Vercel env vars.");
     const { createPglite } = await import("./pglite");
+    const { mkdirSync } = await import("node:fs");
+    mkdirSync(".data", { recursive: true });
     sql = createPglite(".data/pglite");
   }
   await sql.exec(SCHEMA_SQL);

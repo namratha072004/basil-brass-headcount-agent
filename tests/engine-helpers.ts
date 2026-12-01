@@ -4,7 +4,7 @@ import { storeInbound, processInbound } from "../src/lib/engine/replies";
 import { tick } from "../src/lib/engine/tick";
 import { effectiveNow } from "../src/lib/engine/clock";
 import type { ParsedReply, Reader } from "../src/lib/reader/types";
-import { makeWorkbook, type Cell } from "./helpers";
+import { EVENT_HEADER, makeWorkbook, type Cell } from "./helpers";
 
 export const P = (o: Partial<ParsedReply> & { attendance: ParsedReply["attendance"] }): ParsedReply => ({ plus_ones: null, people: [], allergy_unclear: false, speaks_for_others: false, ...o });
 
@@ -24,10 +24,10 @@ export function scriptedReader(map: Record<string, ParsedReply | "fail">): Reade
 
 export interface World { sql: Sql; t0: Date; reader: ReturnType<typeof scriptedReader>; eventPk: string; clock: { min: number } }
 
-export async function setup(o: { guests?: Cell[][]; event?: Cell[][]; replies?: Record<string, ParsedReply | "fail"> } = {}): Promise<World & { r: any }> {
+export async function setup(o: { guests?: Cell[][]; event?: Cell[][]; eventHeader?: string[]; replies?: Record<string, ParsedReply | "fail"> } = {}): Promise<World & { r: any }> {
   const sql = await createTestDb();
   const t0 = new Date("2026-12-01T10:00:00Z");
-  const r = await handleUpload(sql, makeWorkbook({ guests: o.guests, event: o.event }), { now: t0, emailMode: "dry_run" });
+  const r = await handleUpload(sql, makeWorkbook({ guests: o.guests, event: o.event, eventHeader: o.eventHeader ?? (o.event?.[0]?.length === 7 ? [...EVENT_HEADER, "caterer_email"] : undefined) }), { now: t0, emailMode: "dry_run" });
   if (!r.ok) throw new Error("setup upload failed: " + r.errors.join("; "));
   return { sql, t0, reader: scriptedReader(o.replies ?? {}), eventPk: r.eventPk!, clock: { min: 0 }, r };
 }

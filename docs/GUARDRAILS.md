@@ -1,13 +1,13 @@
 # Guardrail audit
 
-Last audited: 2026-12-01 after stage 4 (rows move to "present" only after code exists and a test or eval proves it)
+Last audited: 2026-12-01 after stage 5 (rows move to "present" only after code exists and a test or eval proves it)
 
 Status values: present / weak / missing. "Planned (stage N)" counts as missing until built.
 
 | Guardrail | Status | Where enforced | Note |
 |---|---|---|---|
 | Fails loudly, never silently | weak (stage 1: all validation errors listed, audit_log written on create/replace) | intake validation, audit_log table, host emails, dashboard banners | Every failure path writes audit_log AND tells the host (screen and/or email). |
-| Human review before consequential action | missing (stage 5) | approvals table, approve page | Caterer email needs a host click via single-use link; VIP escalation needs an acknowledgement tick; Hold button. |
+| Human review before consequential action | present (stage 5; evals 17, 28-30 tested) | approvals table, approve page | Caterer email needs a host click via single-use link; VIP escalation needs an acknowledgement tick; Hold button. |
 | Kill switch, early (owner: event host) | missing (stage 5-6) | dashboard counters, RUNBOOK | Host corrects more than 50% of lines in a final list; any email to a decliner/opt-out; any caterer email without approval. Action: halt, root-cause analysis, fix, redeploy. |
 | Kill switch, lagging (owner: agency owner) | missing (docs only) | docs/COST.md, RUNBOOK | Monthly over-order losses rise above the Rs 2 to 3 lakh baseline (derived). Measured from the actual-attendance field (O17). |
 | Cost kill switch | present in code (guardAllowsCall, tested); alert display at stage 5 | llm_calls table, /admin/cost, cost guard before every LLM call | Alert Rs 1,000/day, kill Rs 10,000/day, monthly budget 30x alert. ALL ASSUMED (Mihir example scale). Kill stops AI calls, routes replies to needs-host-review, tells the host. |
@@ -17,7 +17,7 @@ Status values: present / weak / missing. "Planned (stage N)" counts as missing u
 | Secrets only in .env, .gitignore set | present (stage 0) | .gitignore, .env.example | Checked before every push (diff scan). Secret scanning: enable GitHub push protection (manual step). |
 | Evals exist and pass before deploy | missing (stage 6) | evals/, CI | Deterministic evals in CI; Reply Reader evals need keys (see below). |
 | Never email a decliner or opt-out | present (stage 3; evals 6, 7 as scenario tests) | do_not_contact table checked inside the single send function | Check lives in the one function that sends; eval 6 and 7 critical. |
-| Never contact the caterer without host approval | missing (stage 5) | approvals table, send_caterer_headcount tool | Approving twice sends once (idempotency key). Eval 17, 28, 29. |
+| Never contact the caterer without host approval | present (stage 5; tested) | approvals table, send_caterer_headcount tool | Approving twice sends once (idempotency key). Eval 17, 28, 29. |
 | Nothing to guests on a bad file | present (validation tests + engine tests for evals 2-5 show zero guest emails) | src/lib/intake/validate.ts returns ok=false and no event/guests objects, so nothing can be created | Whole-file block, all errors collected. |
 | No answer beats a wrong answer; unclear stays unclear | missing (stage 4) | reader prompt, schema validation, review queue | Reader may answer "unclear"; failures after 3 retries go to review, never auto-decided. |
 | Capacity never exceeded | present (stage 2) | allocateSeats throws if seatsUsed > capacity; 500-case random property test; evals 11, 12 | Guests and plus-ones together. |
@@ -25,7 +25,7 @@ Status values: present / weak / missing. "Planned (stage N)" counts as missing u
 | Personal data apart, out of prompts | weak (stage 1 done: guests table holds no name/email, tested; reader part at stage 4) | guest_contacts table; reader receives reply text only | Delete guest personal data within 30 days of use (documented requirement, India DPDP as taught); purge job planned. |
 | Test and production data separate | missing (stage 6) | separate Supabase project/DB; dry_run flag on every outbox row | Local dev uses PGlite, never the production database. |
 | Allergy handling | missing (stage 2, 4) | reader flags unclear allergy; review queue | A wrong allergy count is a safety risk: unclear mention flagged to host, never guessed. |
-| Friction where judgment matters | missing (stage 5) | approve page | No select-all approve; open-escalation acknowledgement. |
+| Friction where judgment matters | present (stage 5: ack tick, Hold, single event approve) | approve page | No select-all approve; open-escalation acknowledgement. |
 | Builder liability: requirements re-checked | planned | PROJECT_CONTEXT conflicts list | Requirements re-read against the case at each stage. |
 
 ## Five trust parameters (Mihir, 28 Nov): scoring plan
