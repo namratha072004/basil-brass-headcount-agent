@@ -3,6 +3,12 @@ All notable changes to this project are recorded here, newest first. Format: Kee
 
 ## [Unreleased]
 
+### Changed (Prompt 3 gap audit, Pass 1; see docs/GAP_AUDIT.md)
+- P0.1 Demo is the default (form and `POST /api/events`). Live needs `live=on`, the server switch and `confirm_live=<exact email count>`; refusal (HTTP 409) and the upload form state the count and the first three addresses. DEMO/LIVE badge on every screen. `liveGuard.ts`, `HeaderMode.tsx`. Production `EMAIL_MODE=live` now only means "live is allowed". Revert: git revert.
+- P0.2 Test that demo mode makes zero network or live-adapter calls across a full event incl. approval (tests/safety.test.ts). P0.3 secrets scan: 0 hits in history, tree, bundle.
+- P1.1 One file is one event again by default (flag `ALLOW_MULTI_EVENT_FILE`, default false). REVERSES the earlier "don't limit it" multi-event change, as Prompt 3 instructs; the code stays behind the flag with its tests. Upload text and sample lists follow the flag. Decision A1.
+- P1.2 Validation errors name sheet, row and column. P1.3, P1.5, P1.6 proven on the owner's own test files (tests/audit-testfiles.test.ts), demo only. ADR 0009.
+
 ### Fixed (owner's manual test)
 - Slow dashboard. Cause: Vercel functions ran in the US while the Neon database is in Singapore, so each of the dozens of queries per page paid a long round trip. Fix: `vercel.json` regions `["sin1"]`; a loading screen (`e/[token]/loading.tsx`) so a click shows something at once; auto refresh every 8 s instead of 5 s.
 - Buttons needing two clicks. Cause: the page refreshed itself in the middle of a click. Fix: AutoRefresh pauses while the host is pressing, typing, or the tab is hidden.

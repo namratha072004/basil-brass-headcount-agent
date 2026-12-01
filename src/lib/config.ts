@@ -37,3 +37,6 @@ export const DEFAULT_EMAIL_MODE: "dry_run" | "live" = "dry_run";
 // Case-mandated values
 export const SEAT_STATUSES = ["ATTENDING", "DECLINED", "WAITLISTED", "NO_REPLY"] as const;
 export type SeatStatus = (typeof SEAT_STATUSES)[number];
+
+/** P1.1 / A1: the case says one file is ONE event (the Event sheet has one row). Several Event rows are accepted only when ALLOW_MULTI_EVENT_FILE=true. */
+export const allowMultiEventFile = () => (process.env.ALLOW_MULTI_EVENT_FILE ?? "").toLowerCase() === "true";

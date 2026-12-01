@@ -2,16 +2,17 @@ import UploadForm from "./UploadForm";
 import { emailMode } from "@/lib/email";
 import { readerProvider } from "@/lib/reader";
 import ModeBadge from "@/components/ModeBadge";
+import { allowMultiEventFile } from "@/lib/config";
 import Greeting from "./Greeting";
 import Reveal from "./Reveal";
 
 export const dynamic = "force-dynamic";
-const VALID = ["valid_01_original_template_1_guest.xlsx", "valid_02_dinner_10_guests_2_vips_tight_capacity.xlsx", "valid_03_other_timing_gap20_window60_with_caterer_email.xlsx", "valid_04_boundary_capacity_exactly_2_seats_per_vip.xlsx", "valid_05_boundary_120_guests_window_120.xlsx", "valid_06_window_over_120_minutes_warning_only.xlsx", "valid_07_vip_values_mixed_case_and_blank.xlsx", "valid_08_two_events_in_one_file.xlsx"];
+const VALID = ["valid_01_original_template_1_guest.xlsx", "valid_02_dinner_10_guests_2_vips_tight_capacity.xlsx", "valid_03_other_timing_gap20_window60_with_caterer_email.xlsx", "valid_04_boundary_capacity_exactly_2_seats_per_vip.xlsx", "valid_05_boundary_120_guests_window_120.xlsx", "valid_06_window_over_120_minutes_warning_only.xlsx", "valid_07_vip_values_mixed_case_and_blank.xlsx"];
 const INVALID = ["invalid_01_missing_guests_sheet.xlsx", "invalid_02_missing_event_sheet.xlsx", "invalid_03_empty_guest_list.xlsx", "invalid_04_one_guest_has_no_email.xlsx", "invalid_05_host_email_empty.xlsx", "invalid_06_duplicate_guest_id_and_email.xlsx", "invalid_07_vip_value_is_maybe.xlsx", "invalid_08_capacity_is_text.xlsx", "invalid_09_capacity_is_zero.xlsx", "invalid_10_window_shorter_than_gap.xlsx", "invalid_11_capacity_smaller_than_2_seats_per_vip.xlsx", "invalid_12_guest_email_not_an_email.xlsx", "invalid_13_two_event_rows.xlsx", "invalid_14_not_an_excel_file.xlsx"];
 const nice = (f: string) => f.replace(".xlsx", "").split("_").slice(2).join(" ");
 
 export default async function Home() {
-  const mode = emailMode();
+  const mode = emailMode(); const multi = allowMultiEventFile();
   return (
     <>
       <section className="screen hero" aria-labelledby="h-hero">
@@ -27,7 +28,7 @@ export default async function Home() {
       <section id="how" className="screen" aria-labelledby="h-how">
         <Reveal><h2 id="h-how" className="big2">How it works</h2></Reveal>
         <div className="steps">
-          <Reveal delay={0}><div><i className="stepno">1</i><b>You upload your Excel file</b>Your guest list and your event: venue capacity, reminder gap and RSVP window. One file can hold one event or several.</div></Reveal>
+          <Reveal delay={0}><div><i className="stepno">1</i><b>You upload your Excel file</b>Your guest list and your event: venue capacity, reminder gap and RSVP window. One file is one event.{multi ? " This server also accepts several events in one file." : ""}</div></Reveal>
           <Reveal delay={150}><div><i className="stepno">2</i><b>We do the chasing</b>Every guest is invited. Silent guests get at most two reminders. Replies in plain words are read, and seats are filled with VIPs first.</div></Reveal>
           <Reveal delay={300}><div><i className="stepno">3</i><b>You approve</b>You get the final list. The caterer gets one email, with the total only, after you say yes.</div></Reveal>
         </div>
@@ -37,9 +38,8 @@ export default async function Home() {
       <section id="start" className="screen" aria-labelledby="h-new">
       <Reveal>
       <h2 id="h-new" className="big2">Upload your guest list</h2>
-      <p className="mute" style={{ maxWidth: 760 }}>Upload the guest list for your event, or for several events in one file. The upload starts everything: every guest is invited, silent guests are reminded, replies are read, seats are allocated, and when the window closes you get the final headcount to check and approve.</p>
-      {mode === "dry_run" && <div className="banner info"><b>Dry run.</b><span>Emails are written to the Mailbox. None are sent.</span></div>}
-      {mode === "live" && <div className="banner bad"><b>Live.</b><span>Real emails are sent from the agency Gmail to every address in your file. You will confirm once before they go out. Tick &quot;Demo mode&quot; to send nothing.</span></div>}
+      <p className="mute" style={{ maxWidth: 760 }}>Upload the guest list for your event ({multi ? "one file is one event; this server also accepts several events in one file" : "one file is one event"}). The upload starts everything: every guest is invited, silent guests are reminded, replies are read, seats are allocated, and when the window closes you get the final headcount to check and approve.</p>
+      <div className="banner info"><b>Demo mode is the default.</b><span>Emails are written to the Emails tab. None are sent.{mode === "live" ? " Live email is available: untick Demo mode to send real emails; you will see how many and to whom before anything goes out." : ""}</span></div>
       {readerProvider() === "mock" && <div className="banner warn"><b>Mock reader.</b><span>Replies are read by keyword rules, not the AI. Testing only.</span></div>}
       <UploadForm live={mode === "live"} />
       </Reveal>
@@ -49,8 +49,8 @@ export default async function Home() {
 
       <details className="card"><summary><b>Test spreadsheets</b> (download, then upload above)</summary>
         <p className="mute">Valid files are accepted and can be run end to end. Invalid files are rejected: you are told what is wrong and nothing is sent to any guest. Tick &quot;Demo mode&quot; to run them without real email.</p>
-        <div className="grid2"><div><h3>Valid (accepted)</h3><ul>{VALID.map((f) => <li key={f}><a href={`/samples/${f}`}>{f}</a> <small className="mute">{nice(f)}</small></li>)}</ul></div>
-          <div><h3>Invalid (rejected)</h3><ul>{INVALID.map((f) => <li key={f}><a href={`/samples/${f}`}>{f}</a> <small className="mute">{nice(f)}</small></li>)}</ul></div></div>
+        <div className="grid2"><div><h3>Valid (accepted)</h3><ul>{(multi ? [...VALID, "valid_08_two_events_in_one_file.xlsx"] : VALID).map((f) => <li key={f}><a href={`/samples/${f}`}>{f}</a> <small className="mute">{nice(f)}</small></li>)}</ul></div>
+          <div><h3>Invalid (rejected)</h3><ul>{(multi ? INVALID : [...INVALID, "invalid_15_two_events_in_one_file_when_multi_event_is_off.xlsx"]).map((f) => <li key={f}><a href={`/samples/${f}`}>{f}</a> <small className="mute">{nice(f)}</small></li>)}</ul></div></div>
         <p className="small mute">Each file&apos;s expected outcome is listed in samples/README.md in the repository.</p>
       </details>
     </>

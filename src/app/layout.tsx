@@ -2,7 +2,7 @@ import "./globals.css";
 import type { ReactNode } from "react";
 import { Fraunces, Inter } from "next/font/google";
 import TzCookie from "./TzCookie";
-import ModeBadge from "@/components/ModeBadge";
+import HeaderMode from "@/components/HeaderMode";
 import { emailMode } from "@/lib/email";
 
 const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-fraunces", display: "swap" });
@@ -18,7 +18,7 @@ export default function Root({ children }: { children: ReactNode }) {
         <TzCookie />
         <header className="top">
           <a href="/" className="brand">Basil &amp; Brass<small>RSVP to headcount</small></a>
-          <ModeBadge mode={emailMode()} />
+          <HeaderMode liveAvailable={emailMode() === "live"} />
           <nav aria-label="Main"><a href="/#start">New event</a><a href="/events">Events</a></nav>
         </header>
         <main id="main">{children}</main>

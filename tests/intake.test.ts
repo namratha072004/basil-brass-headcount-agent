@@ -117,27 +117,39 @@ describe("intake validation (case rule 13, O2, O4, O13)", () => {
   });
 });
 
-describe("a file may hold several events", () => {
+describe("one file is one event (default); several only with ALLOW_MULTI_EVENT_FILE", () => {
+  it("default: two Event rows are rejected with a clear message", () => {
+    const r = run(makeWorkbook({ event: [["EV-A", "A", 8, "host@example.com", 15, 45], ["EV-B", "B", 8, "host@example.com", 15, 45]] }));
+    expect(r.ok).toBe(false); expect(r.errors.join(" ")).toMatch(/exactly one \(one event per file\)/); expect(r.plans).toBeUndefined();
+  });
+  it("errors name the sheet, the row and the column", () => {
+    const r = run(makeWorkbook({ guests: [["G001", "A", "", "No"]] }));
+    expect(r.errors.join(" ")).toMatch(/Guests sheet, G001 \(row 2\): email is missing\. \(column email\)/);
+    expect(run(makeWorkbook({ event: [["EV-A", "A", "sixty", "host@example.com", 15, 45]] })).errors.join(" ")).toMatch(/Event sheet, row 2: venue_capacity/);
+  });
+});
+const runMulti = (b: Buffer) => validateIntake(parseWorkbook(b), { allowMultiEvent: true });
+describe("flag on: a file may hold several events", () => {
   const two = [["EV-A", "Dinner A", 8, "host@example.com", 15, 45], ["EV-B", "Lunch B", 10, "host@example.com", 20, 60]];
   it("two events + guests with event_id => both accepted, guests split correctly", () => {
-    const r = run(makeWorkbook({ guestHeader: [...GUEST_HEADER, "event_id"], guests: [["G001", "A One", "a1@x.com", "Yes", "EV-A"], ["G002", "A Two", "a2@x.com", "No", "EV-A"], ["G001", "B One", "b1@x.com", "No", "EV-B"]], event: two }));
+    const r = runMulti(makeWorkbook({ guestHeader: [...GUEST_HEADER, "event_id"], guests: [["G001", "A One", "a1@x.com", "Yes", "EV-A"], ["G002", "A Two", "a2@x.com", "No", "EV-A"], ["G001", "B One", "b1@x.com", "No", "EV-B"]], event: two }));
     expect(r.ok).toBe(true);
     expect(r.plans?.map((p) => [p.event.eventId, p.guests.length])).toEqual([["EV-A", 2], ["EV-B", 1]]);
   });
   it("two events but no event_id column => rejected, says why", () => {
-    const r = run(makeWorkbook({ event: two }));
+    const r = runMulti(makeWorkbook({ event: two }));
     expect(r.ok).toBe(false);
     expect(r.errors.join(" ")).toMatch(/event_id column/);
   });
   it("a guest pointing at an unknown event, an event with no guests and a repeated event_id are each reported", () => {
-    const r = run(makeWorkbook({ guestHeader: [...GUEST_HEADER, "event_id"], guests: [["G001", "A One", "a1@x.com", "No", "EV-Z"]], event: two }));
+    const r = runMulti(makeWorkbook({ guestHeader: [...GUEST_HEADER, "event_id"], guests: [["G001", "A One", "a1@x.com", "No", "EV-Z"]], event: two }));
     expect(r.ok).toBe(false);
     const t = r.errors.join(" | ");
     expect(t).toMatch(/event_id "EV-Z" is not on the Event sheet/); expect(t).toMatch(/Event EV-A: no guests/);
-    expect(run(makeWorkbook({ event: [two[0]!, two[0]!] })).errors.join(" ")).toMatch(/appears more than once/);
+    expect(runMulti(makeWorkbook({ event: [two[0]!, two[0]!] })).errors.join(" ")).toMatch(/appears more than once/);
   });
   it("one bad event stops the whole file (nothing starts)", () => {
-    const r = run(makeWorkbook({ guestHeader: [...GUEST_HEADER, "event_id"], guests: [["G001", "A", "a@x.com", "Yes", "EV-A"], ["G002", "B", "b@x.com", "No", "EV-B"]], event: [["EV-A", "A", 1, "host@example.com", 15, 45], two[1]!] }));
+    const r = runMulti(makeWorkbook({ guestHeader: [...GUEST_HEADER, "event_id"], guests: [["G001", "A", "a@x.com", "Yes", "EV-A"], ["G002", "B", "b@x.com", "No", "EV-B"]], event: [["EV-A", "A", 1, "host@example.com", 15, 45], two[1]!] }));
     expect(r.ok).toBe(false); expect(r.errors.join(" ")).toMatch(/Event EV-A: capacity is smaller/);
   });
 });

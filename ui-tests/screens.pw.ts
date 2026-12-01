@@ -27,11 +27,14 @@ test.describe.serial("screens", () => {
     await expect(page.getByTestId("event-file")).toBeInViewport();
     await expect(page.getByRole("link", { name: "AI cost" })).toHaveCount(0); await expect(page.getByRole("link", { name: "Design" })).toHaveCount(0);
   });
-  test("S0b two events in one file start both", async ({ page }) => {
-    await page.goto("/"); await page.getByLabel(/Demo mode/).check();
+  test("S0b demo is the default and a two-event file is rejected (one file is one event)", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByTestId("upload-mode")).toHaveText("DEMO");
+    await expect(page.getByLabel(/Demo mode/)).toBeChecked();
     await page.getByTestId("event-file").setInputFiles(path.join(SAMPLES, "valid_08_two_events_in_one_file.xlsx"));
-    await page.getByTestId("upload-submit").click(); await page.waitForURL(/\/events/);
-    await expect(page.getByRole("heading", { name: "Launch Dinner" })).toBeVisible(); await expect(page.getByRole("heading", { name: "Partner Lunch" })).toBeVisible();
+    await page.getByTestId("upload-submit").click();
+    await expect(page.getByText(/exactly one \(one event per file\)/)).toBeVisible();
+    await expect(page.getByText("Nothing was sent to any guest.").first()).toBeVisible();
   });
   test("S1 upload: invalid file shows every problem and nothing starts", async ({ page }, info) => {
     await page.goto("/");
@@ -89,6 +92,7 @@ test.describe.serial("screens", () => {
   });
   test("close the window; S3 alerts, S4 close out, approve gate", async ({ page }, info) => {
     await page.goto(board);
+    await expect(page.getByRole("navigation", { name: "Event sections" })).toBeVisible(); // the loading screen shows first
     for (let i = 0; i < 6; i++) { const b = page.getByRole("button", { name: "Jump to next timer" }); if (!(await b.count())) break; await b.click(); await page.waitForTimeout(1500); }
     await expect(page.getByText("Awaiting approval").first()).toBeVisible();
     await page.goto(`${board}?tab=alerts`); await expect(page.getByText("ESCALATION").first()).toBeVisible();

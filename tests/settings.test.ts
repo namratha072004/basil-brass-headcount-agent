@@ -58,7 +58,8 @@ describe("host changes the rules while the window is open", () => {
 });
 
 describe("a two-event file starts both events, each with only its own guests", () => {
-  it("2 events, 3 + 2 guests => 5 invites, none crossing over", async () => {
+  it("2 events, 3 + 2 guests => 5 invites, none crossing over (flag on)", async () => {
+    process.env.ALLOW_MULTI_EVENT_FILE = "true";
     const { createTestDb } = await import("../src/lib/db");
     const { handleUpload } = await import("../src/lib/engine/upload");
     const { makeWorkbook, GUEST_HEADER } = await import("./helpers");
@@ -73,5 +74,6 @@ describe("a two-event file starts both events, each with only its own guests", (
     expect(per.map((x: any) => [x.event_id, x.n])).toEqual([["EV-A", 3], ["EV-B", 2]]);
     const subj = await sql.query<any>("select subject, to_address from outbox where kind='invite' and to_address like 'b%'");
     expect(subj.every((m: any) => m.subject.startsWith("[EV-B]"))).toBe(true);
+    delete process.env.ALLOW_MULTI_EVENT_FILE;
   });
 });

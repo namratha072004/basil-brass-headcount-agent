@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 
 interface Summary { eventName: string; eventId: string; capacity: number; hostEmail: string; catererEmail: string | null; gap: number; window: number; guests: number; vips: number; reservedSeats: number; openSeats: number }
-type Check = { valid: boolean; problems: string[]; warnings: string[]; summary?: Summary; summaries?: Summary[] };
+type Check = { valid: boolean; problems: string[]; warnings: string[]; summary?: Summary; summaries?: Summary[]; live?: { emailCount: number; firstAddresses: string[] } | null };
 
 const hhmm = (d: Date) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
 
@@ -13,7 +13,8 @@ export default function UploadForm({ live }: { live: boolean }) {
   const [card, setCard] = useState<Summary | null>(null);
   const [cards, setCards] = useState<Summary[]>([]);
   const totalGuests = cards.reduce((n, c) => n + c.guests, 0);
-  const [demo, setDemo] = useState(false);
+  const [demo, setDemo] = useState(true); // P0.1: DEMO is the default; real email needs an explicit untick and a confirmation
+  const [liveInfo, setLiveInfo] = useState<{ emailCount: number; firstAddresses: string[] } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [hasFile, setHasFile] = useState(false);
   const clear = () => { if (fileRef.current) fileRef.current.value = ""; setHasFile(false); setProblems(null); setWarnings([]); setCard(null); setCards([]); };
@@ -28,8 +29,9 @@ export default function UploadForm({ live }: { live: boolean }) {
         const r = await fetch("/api/events/validate", { method: "POST", body: fd }); const j: Check = await r.json();
         setWarnings(j.warnings ?? []);
         if (!j.valid) { setProblems(j.problems); return; }
-        setCards(j.summaries ?? [j.summary!]); setCard(j.summary!); return;
+        setCards(j.summaries ?? [j.summary!]); setCard(j.summary!); setLiveInfo(j.live ?? null); return;
       }
+      if (real && liveInfo) { fd.set("live", "on"); fd.set("confirm_live", String(liveInfo.emailCount)); fd.delete("demo"); }
       const r = await fetch("/api/events", { method: "POST", body: fd }); const j = await r.json();
       if (j.status === "started" && j.path) { window.location.href = (j.events?.length ?? 1) > 1 ? "/events" : j.path; return; }
       setProblems(j.problems ?? j.errors ?? ["Upload failed"]); setWarnings(j.warnings ?? []);
@@ -41,10 +43,11 @@ export default function UploadForm({ live }: { live: boolean }) {
   return (
     <form className="card" onSubmit={submit} aria-label="Upload the guest file">
       <label htmlFor="event-file">Excel file (.xlsx) with the sheets Guests and Event</label>
-      <input id="event-file" data-testid="event-file" name="file" type="file" accept=".xlsx" required ref={fileRef} onChange={(e) => { setHasFile(!!e.target.files?.length); setCard(null); setCards([]); setProblems(null); setWarnings([]); }} />
+      <input id="event-file" data-testid="event-file" name="file" type="file" accept=".xlsx" required ref={fileRef} onChange={(e) => { setHasFile(!!e.target.files?.length); setCard(null); setCards([]); setLiveInfo(null); setProblems(null); setWarnings([]); }} />
       {(hasFile || problems || card) && <p style={{ margin: "6px 0 0" }}><button type="button" className="sec" onClick={clear} data-testid="remove-file">Remove file and start over</button></p>}
       <p className="small mute">Not sure what it looks like? <a href="/BasilBrass_Input_Template.xlsx">Download the template</a>.</p>
-      <label className="inline"><input type="checkbox" name="demo" checked={demo} onChange={(e) => { setDemo(e.target.checked); setCard(null); setCards([]); }} /> Demo mode: do NOT send real emails (emails are only shown in the Mailbox, replies are typed in)</label>
+      <label className="inline"><input type="checkbox" name="demo" checked={demo || !live} disabled={!live} onChange={(e) => { setDemo(e.target.checked); setCard(null); setCards([]); setLiveInfo(null); }} /> Demo mode (default): do NOT send real emails. Emails are only shown in the Emails tab and replies are typed in.{!live ? " Live email is switched off on this server." : " Untick to send real emails; you will see the count and addresses first."}</label>
+      <p className="small" style={{ margin: "4px 0 0" }}><span className={demo || !live ? "badge dry" : "badge live"} data-testid="upload-mode">{demo || !live ? "DEMO" : "LIVE"}</span> {demo || !live ? "No real email will be sent." : "Real emails will be sent after you confirm."}</p>
 
       {problems && (
         <div className="banner bad" role="alert"><b>Not accepted.</b>
@@ -65,7 +68,7 @@ export default function UploadForm({ live }: { live: boolean }) {
           <p className="small mute" style={{ marginBottom: 0 }}>If you start now: invitations at {hhmm(now)}, a reminder every {card.gap} min (at most two, only before the window closes), window closes at {hhmm(new Date(now.getTime() + card.window * 60_000))} ({card.window} min).</p>
         </div>
         ))}
-          <label className="inline"><input type="checkbox" required data-testid="confirm-live" /> I confirm: real emails will be sent to the {totalGuests} guests in this file and to the host. They cannot be recalled.</label>
+          <label className="inline"><input type="checkbox" required data-testid="confirm-live" /> I confirm: {liveInfo?.emailCount ?? totalGuests} real email{(liveInfo?.emailCount ?? totalGuests) === 1 ? "" : "s"} will be sent{liveInfo?.firstAddresses?.length ? <>, starting with <b>{liveInfo.firstAddresses.join(", ")}</b>{(liveInfo.emailCount > 3) ? ` and ${liveInfo.emailCount - 3} more` : ""}</> : ""}. They cannot be recalled.</label>
       </>)}
 
       <p style={{ marginBottom: 0 }}>

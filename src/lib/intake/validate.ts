@@ -1,7 +1,7 @@
 // Excel intake validation: pure functions. Case rule 13 + owner decisions O2, O4, O13.
 // A bad file => the host is told what is wrong and NOTHING goes to any guest.
 import * as XLSX from "xlsx";
-import { VIP_SEATS_RESERVED, WINDOW_WARN_MINUTES } from "../config";
+import { VIP_SEATS_RESERVED, WINDOW_WARN_MINUTES, allowMultiEventFile } from "../config";
 
 export interface EventInput {
   eventId: string;
@@ -77,7 +77,8 @@ const EVENT_COLS = ["event_id", "event_name", "venue_capacity", "host_email", "r
 
 export interface EventPlan { event: EventInput; guests: GuestInput[] }
 
-export function validateIntake(wb: RawWorkbook): IntakeResult {
+export function validateIntake(wb: RawWorkbook, opts: { allowMultiEvent?: boolean } = {}): IntakeResult {
+  const allowMulti = opts.allowMultiEvent ?? allowMultiEventFile();
   const errors: string[] = [];
   const warnings: string[] = [];
   let hostEmailForNotice: string | null = null;
@@ -97,10 +98,11 @@ export function validateIntake(wb: RawWorkbook): IntakeResult {
   if (eSheet) {
     const missing = EVENT_COLS.filter((c) => !eSheet.headers.includes(c));
     if (missing.length) { errors.push(`Event sheet: missing column(s): ${missing.join(", ")}.`); eventRowsBad = true; }
-    if (eSheet.rows.length === 0) { errors.push("Event sheet: there is no event row."); eventRowsBad = true; }
+    if (eSheet.rows.length === 0) { errors.push("Event sheet: there is no event row (it must have exactly one)."); eventRowsBad = true; }
+    else if (eSheet.rows.length > 1 && !allowMulti) { errors.push(`Event sheet: it has ${eSheet.rows.length} rows; it must have exactly one (one event per file). Nothing was sent to any guest.`); eventRowsBad = true; }
     const multi = eSheet.rows.length > 1;
-    if (missing.length === 0) eSheet.rows.forEach((r, idx) => {
-      const where = multi ? `Event sheet, row ${idx + 2}` : "Event sheet";
+    if (missing.length === 0 && !(eSheet.rows.length > 1 && !allowMulti)) eSheet.rows.forEach((r, idx) => {
+      const where = `Event sheet, row ${idx + 2}`;
       const before = errors.length;
       const eventId = norm(r.event_id);
       const eventName = norm(r.event_name);
@@ -144,7 +146,7 @@ export function validateIntake(wb: RawWorkbook): IntakeResult {
     const missing = GUEST_COLS.filter((c) => !gSheet.headers.includes(c));
     if (missing.length) errors.push(`Guests sheet: missing column(s): ${missing.join(", ")}.`);
     if (gSheet.rows.length === 0) errors.push("Guests sheet: the guest list is empty.");
-    const manyEvents = (eSheet?.rows.length ?? 0) > 1;
+    const manyEvents = allowMulti && (eSheet?.rows.length ?? 0) > 1;
     const hasEventCol = gSheet.headers.includes("event_id");
     if (manyEvents && !hasEventCol && missing.length === 0 && gSheet.rows.length > 0)
       errors.push(`Guests sheet: the Event sheet lists ${eSheet!.rows.length} events, so the Guests sheet needs an event_id column saying which event each guest is invited to. Nothing was sent to any guest.`);
@@ -161,24 +163,24 @@ export function validateIntake(wb: RawWorkbook): IntakeResult {
         const email = norm(r.email);
         const vipRaw = norm(r.vip).toLowerCase();
         const label = guestId ? `${guestId} (row ${row})` : `row ${row}`;
-        const bad = (msg: string) => { errors.push(`Guests sheet, ${label}: ${msg}`); guestErrors++; };
+        const bad = (msg: string, col = "") => { errors.push(`Guests sheet, ${label}: ${msg}${col ? ` (column ${col})` : ""}`); guestErrors++; };
         let evId = hasEventCol ? norm(r.event_id) : onlyId;
         if (hasEventCol && !evId && !manyEvents) evId = onlyId;
-        if (!evId && manyEvents) { bad("event_id is empty, so it is not clear which event this guest is invited to."); evId = "?"; }
-        else if (evId && !knownIds.has(evId) && eSheet) { bad(`event_id "${evId}" is not on the Event sheet.`); evId = "?"; }
+        if (!evId && manyEvents) { bad("event_id is empty, so it is not clear which event this guest is invited to.", "event_id"); evId = "?"; }
+        else if (evId && !knownIds.has(evId) && eSheet) { bad(`event_id "${evId}" is not on the Event sheet.`, "event_id"); evId = "?"; }
         const grp = by.get(evId) ?? { list: [], ids: new Map<string, number>(), emails: new Map<string, string>() }; by.set(evId, grp);
-        if (!guestId) bad("guest_id is empty.");
-        else if (grp.ids.has(guestId)) bad(`duplicate guest_id (also on row ${grp.ids.get(guestId)}).`);
+        if (!guestId) bad("guest_id is empty.", "guest_id");
+        else if (grp.ids.has(guestId)) bad(`duplicate guest_id (also on row ${grp.ids.get(guestId)}).`, "guest_id");
         else grp.ids.set(guestId, row);
-        if (!email) bad("email is missing.");
-        else if (!isEmail(email)) bad(`email "${email}" is not a valid email address.`);
+        if (!email) bad("email is missing.", "email");
+        else if (!isEmail(email)) bad(`email "${email}" is not a valid email address.`, "email");
         else {
           const k = email.toLowerCase();
-          if (grp.emails.has(k)) bad(`duplicate email ${email} (also used by ${grp.emails.get(k)}).`);
+          if (grp.emails.has(k)) bad(`duplicate email ${email} (also used by ${grp.emails.get(k)}).`, "email");
           else grp.emails.set(k, guestId || `row ${row}`);
         }
         // DECISION PENDING O13: vip must be Yes or No (case-insensitive); blank means No
-        if (vipRaw !== "" && vipRaw !== "yes" && vipRaw !== "no") bad(`vip "${norm(r.vip)}" must be Yes or No (blank counts as No).`);
+        if (vipRaw !== "" && vipRaw !== "yes" && vipRaw !== "no") bad(`vip "${norm(r.vip)}" must be Yes or No (blank counts as No).`, "vip");
         if (!name) warnings.push(`Guests sheet, ${label}: name is empty; the invite will say "Hello".`);
         grp.list.push({ guestId, name, email, vip: vipRaw === "yes" });
       });

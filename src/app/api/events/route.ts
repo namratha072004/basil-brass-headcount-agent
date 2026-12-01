@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { emailMode, getAdapter } from "@/lib/email";
 import { handleUpload } from "@/lib/engine/upload";
+import { liveConfirmed, liveSummary } from "@/lib/engine/liveGuard";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -10,7 +11,7 @@ const MAX_BYTES = 5_000_000;
 
 /**
  * POST /api/events  (multipart/form-data, the Excel file in the field "file"). The upload IS the trigger (D10).
- * Optional field "demo=on": run in dry_run (no real email) even when the server default is live.
+ * DEMO is the default: no real email. Live needs live=on AND confirm_live=<number of emails> (409 tells the number and the first three addresses).
  * 200: { event_id, event_url, status: "started", problems: [], warnings: [], events: [...] }  (a file may hold several events; event_id/event_url are the first, `events` lists all)
  * 422: { event_id, event_url: null, status: "rejected", problems: [every problem], ... }  and NOTHING was sent to any guest.
  */
@@ -22,10 +23,19 @@ export async function POST(req: Request) {
     const file = form.get("file");
     if (!(file instanceof File) || file.size === 0) return reject(["No file was uploaded. Send the Excel file in the multipart field named \"file\"."], 400);
     if (file.size > MAX_BYTES) return reject(["The file is larger than 5 MB."], 400);
-    const mode: "dry_run" | "live" = form.get("demo") === "on" ? "dry_run" : emailMode();
-    if (mode === "live") await getAdapter("live"); // fail loudly now if the Gmail keys are missing
+    // P0.1: DEMO is the default. Real email only when the caller asks for it (live=on), the server allows it, and the exact email count is confirmed.
+    const buf = Buffer.from(await file.arrayBuffer());
+    let mode: "dry_run" | "live" = "dry_run";
+    if (form.get("live") === "on" && form.get("demo") !== "on") {
+      if (emailMode() !== "live") return reject(["Live email is switched off on this server (EMAIL_MODE is dry_run). Nothing was started. Upload again without live=on to run in demo mode."], 403);
+      const sum = liveSummary(buf);
+      if (sum && !liveConfirmed(sum, form.get("confirm_live")))
+        return reject([`Live mode would send ${sum.emailCount} real email${sum.emailCount === 1 ? "" : "s"} (first: ${sum.firstAddresses.join(", ")}). Nothing was sent. To go ahead, send confirm_live=${sum.emailCount}.`], 409, { status: "confirmation_required", emails: sum.emailCount, first_addresses: sum.firstAddresses });
+      mode = "live";
+      await getAdapter("live"); // fail loudly now if the Gmail keys are missing
+    }
     const sql = await getDb();
-    const r = await handleUpload(sql, Buffer.from(await file.arrayBuffer()), { now: new Date(), emailMode: mode, live: () => getAdapter("live") });
+    const r = await handleUpload(sql, buf, { now: new Date(), emailMode: mode, live: () => getAdapter("live") });
     if (!r.ok) return reject(r.errors, 422, { warnings: r.warnings, hostNotified: r.hostNotified, event_id: r.eventId ?? null });
     // remember THIS browser's events (so the home page can list only the host's own events, never other people's links)
     const jar = await cookies();
