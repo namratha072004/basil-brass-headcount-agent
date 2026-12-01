@@ -42,9 +42,9 @@ export default async function Home() {
       <section id="start" className="screen" aria-labelledby="h-new">
       <Reveal>
       <h2 id="h-new" className="big2">Upload your guest list</h2>
-      <p className="mute" style={{ maxWidth: 760 }}>Upload the guest list for your event ({multi ? "one file is one event; this server also accepts several events in one file" : "one file is one event"}). The upload starts everything: every guest is invited, silent guests are reminded, replies are read, seats are allocated, and when the window closes you get the final headcount to check and approve.</p>
+      <p className="mute upl-lead">One file is one event{multi ? " (this server also accepts several events in one file)" : ""}. Upload it and everything starts. You approve the final headcount.</p>
       {mode === "live"
-        ? <div className="banner bad"><b>Live.</b><span>Real emails are sent from the agency Gmail, only to addresses on the allowed list (anything else is blocked and shown to the host). You will see how many emails go out and confirm once. Tick &quot;Demo mode&quot; to send nothing.</span></div>
+        ? <div className="banner bad"><b>Live.</b><span>Real emails will be sent. You confirm once before anything goes out. Tick &quot;Demo mode&quot; to send nothing.</span></div>
         : <div className="banner info"><b>Demo mode.</b><span>Emails are written to the Emails tab. None are sent.</span></div>}
       {readerProvider() === "mock" && <div className="banner warn"><b>Mock reader.</b><span>Replies are read by keyword rules, not the AI. Testing only.</span></div>}
       <UploadForm live={mode === "live"} />
