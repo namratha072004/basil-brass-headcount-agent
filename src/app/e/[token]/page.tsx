@@ -19,7 +19,7 @@ import CopyButton from "@/components/CopyButton";
 import SimulateForm from "@/components/SimulateForm";
 import MaskedText, { MaskedEmail } from "@/components/MaskedText";
 import AutoRefresh from "@/components/AutoRefresh";
-import { actualAction, assignReplyAction, closeNowAction, holdAction, resolveEscalationAction, resolveReviewAction, settingsAction, simulateAction, startApprovalAction, stopAction, tickAction, vipExtraAction } from "./actions";
+import { actualAction, assignReplyAction, closeNowAction, holdAction, resolveEscalationAction, resolveReviewAction, settingsAction, simulateAction, startApprovalAction, handleExtraAction, stopAction, tickAction, vipExtraAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 const linkify = (t: string) => t.split(/(https?:\/\/\S+)/).map((p, i) => (/^https?:\/\//.test(p) ? <a key={i} href={p}>{p}</a> : p));
@@ -117,11 +117,12 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
 
       <div className="shell">
         <nav className="side" aria-label="Event sections">
+          <div className="brandpane"><b>Basil &amp; Brass</b><span>Event menu</span></div>
           <ol className="flow">
-            {Side("guests", "1", "Guests & headcount")}
-            {Side("alerts", "2", "Host alerts", alertCount)}
-            {Side("emails", "3", "Emails")}
-            {Side("settings", "4", "Settings")}
+            {Side("guests", "▦", "Guests & headcount")}
+            {Side("alerts", "⚑", "Host alerts", alertCount)}
+            {Side("emails", "✉", "Emails")}
+            {Side("settings", "⚙", "Settings")}
           </ol>
           <p className="sidestate"><span className={`dot ${running ? "live" : ""}`} aria-hidden="true" />{running ? "Window open" : statusText}</p>
           <p className="sidelinks"><a href={`/e/${token}/report`} data-testid="report-link">Report page</a><a href="/">New event</a></p>
@@ -225,8 +226,10 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
               <p><b>What happened:</b> this VIP asked to bring <b>{asked} more guest{asked === 1 ? "" : "s"}</b> than the one plus-one allowed. They are seated with one plus-one for now. The extra guest{asked === 1 ? " is" : "s are"} <b>{g.host_extra_allowed > 0 ? "counted" : "not counted"}</b>.</p>
               {open && running && <>{todo(`allow ${asked} extra (needs open seats), or keep the VIP at one plus-one. The VIP is told by email either way.`)}
                 <form action={vipExtraAction} className="tools"><input type="hidden" name="token" value={token} /><input type="hidden" name="guest" value={g.id} />
-                  <button name="choice" value="allow" data-testid={`allow-${g.guest_id}`}>Allow {asked} extra</button><button name="choice" value="keep" className="sec">Keep VIP + 1</button></form></>}
-              {open && !running && <p className="small mute">The window is closed, so this can no longer be changed here.</p>}
+                  <button name="choice" value="allow" data-testid={`allow-${g.guest_id}`}>Allow {asked} extra</button><button name="choice" value="keep" className="sec">Keep VIP + 1</button></form>
+                <form action={handleExtraAction} className="tools"><input type="hidden" name="token" value={token} /><input type="hidden" name="guest" value={g.id} /><button className="sec" data-testid="handle-alert">I already dealt with it</button></form></>}
+              {open && !running && <><p className="small mute">The window is closed, so the seats can no longer be changed here. If you have dealt with it yourself, mark it handled.</p>
+                <form action={handleExtraAction} className="tools"><input type="hidden" name="token" value={token} /><input type="hidden" name="guest" value={g.id} /><button data-testid="handle-alert">Mark as handled</button></form></>}
               {!open && <p className="small mute">Your decision: {g.host_extra_allowed > 0 ? `allowed ${g.host_extra_allowed} extra guest${g.host_extra_allowed > 1 ? "s" : ""}.` : "kept at VIP + one plus-one."}</p>}
               {mail && <details><summary>The email we sent you about it ({mail.status})</summary><b>{mail.subject}</b><MaskedText text={mail.body} /></details>}
             </article>) }); }

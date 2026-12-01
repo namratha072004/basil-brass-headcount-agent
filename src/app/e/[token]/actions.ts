@@ -5,7 +5,7 @@ import { getDb } from "@/lib/db";
 import { getAdapter } from "@/lib/email";
 import { approveHeadcount, issueApprovalToken, setHold } from "@/lib/engine/approve";
 import { advanceClock } from "@/lib/engine/clock";
-import { assignUnmatchedReply, closeWindowNow, decideVipExtra, eventByToken, resolveEscalation, resolveReview, setActualAttendance, simulateReply, stopEvent } from "@/lib/engine/host";
+import { assignUnmatchedReply, closeWindowNow, decideVipExtra, markExtraHandled, eventByToken, resolveEscalation, resolveReview, setActualAttendance, simulateReply, stopEvent } from "@/lib/engine/host";
 import { parseSettings, updateSettings } from "@/lib/engine/settings";
 import { tick } from "@/lib/engine/tick";
 import { getReader } from "@/lib/reader";
@@ -100,4 +100,10 @@ export async function assignReplyAction(fd: FormData) {
   const choice = fd.get("do") === "ignore" ? "ignore" as const : { guestPk: String(fd.get("guest") ?? "") };
   const res = await assignUnmatchedReply({ sql, reader: getReader(sql) }, ev, String(fd.get("reply")), choice);
   revalidatePath(`/e/${token}`); redirect(`/e/${token}?tab=alerts&${res.ok ? "saved" : "err"}=${encodeURIComponent(res.message)}`);
+}
+
+export async function handleExtraAction(fd: FormData) {
+  const token = String(fd.get("token")); const { sql, ev } = await need(token);
+  await markExtraHandled(sql, ev.id, String(fd.get("guest")));
+  revalidatePath(`/e/${token}`); redirect(`/e/${token}?tab=alerts&saved=${encodeURIComponent("Marked as handled.")}`);
 }

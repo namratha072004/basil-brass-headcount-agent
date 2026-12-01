@@ -97,3 +97,9 @@ export async function assignUnmatchedReply(deps: { sql: Sql; reader: Reader }, e
   await audit(sql, ev.id, "info", "reply_assigned", `Host assigned an unmatched reply to ${g.guest_id}: ${outcome}.`);
   return { ok: true, message: `The reply is now counted as ${g.guest_id}'s answer (${outcome.replace(/_/g, " ")}).` };
 }
+
+/** Host says "I have dealt with this" for a VIP extra-guest alert without changing the seats (works after the window closed too). */
+export async function markExtraHandled(sql: Sql, eventPk: string, guestPk: string) {
+  await sql.query("update guests set host_extra_decided = true where id = $1 and event_pk = $2", [guestPk, eventPk]);
+  await audit(sql, eventPk, "info", "vip_extra_handled", "Host marked the VIP extra-guest alert as handled");
+}
