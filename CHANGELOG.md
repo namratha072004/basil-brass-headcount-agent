@@ -3,6 +3,9 @@ All notable changes to this project are recorded here, newest first. Format: Kee
 
 ## [Unreleased]
 
+### Added (submission sprint)
+- Recipient allowlist `ALLOWED_RECIPIENTS` (live mode): blocked, recorded, alerted; empty = nothing sent. Guest emails masked on screen. Repo and history scanned: clean; test_files and real-address sheets ignored. Reply matching by Gmail thread first (thread ids stored on send and receive). Report page with CSV export, mailbox filter tabs, three-step upload indicator, one-line reasons. vitest timeout raised (parallel PGlite start-up was timing out). README, GUARDRAILS, GAP_AUDIT, ADR 0010. Tests: allowlist, matching, reason, EV-01 end to end. Revert: git revert.
+
 ### Added (owner request after the gap audit)
 - Manual "Close the window now" (Settings > Close early or cancel), with a confirmation tick. Reads replies already received, then closes like the normal close (seats released, escalations, ONE Final headcount); the caterer still needs approval. Works in demo and live. Outside the case, logged as an addition (audit A2 reversed). "Cancel this event" moved next to it with an explanation. Tests: tests/hostcall.test.ts, Playwright S9. Revert: git revert.
 

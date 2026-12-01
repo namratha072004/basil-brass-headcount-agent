@@ -1,15 +1,15 @@
 # Guardrail audit
 
-Last audited: 2026-12-01 after deploy (rows move to "present" only after code exists and a test or eval proves it)
+Last audited: 2026-12-01 (sprint, after the allowlist, thread matching and report page) (rows move to "present" only after code exists and a test or eval proves it)
 
 Status values: present / weak / missing. "Planned (stage N)" counts as missing until built.
 
 | Guardrail | Status | Where enforced | Note |
 |---|---|---|---|
-| Fails loudly, never silently | weak (stage 1: all validation errors listed, audit_log written on create/replace) | intake validation, audit_log table, host emails, dashboard banners | Every failure path writes audit_log AND tells the host (screen and/or email). |
+| Fails loudly, never silently | present (sheet, row and column errors; audit_log; host alerts; blocked mail alerts) | intake validation, audit_log table, host emails, dashboard banners | Every failure path writes audit_log AND tells the host (screen and/or email). |
 | Human review before consequential action | present (stage 5; evals 17, 28-30 tested) | approvals table, approve page | Caterer email needs a host click via single-use link; VIP escalation needs an acknowledgement tick; Hold button. |
-| Kill switch, early (owner: event host) | missing (stage 5-6) | dashboard counters, RUNBOOK | Host corrects more than 50% of lines in a final list; any email to a decliner/opt-out; any caterer email without approval. Action: halt, root-cause analysis, fix, redeploy. |
-| Kill switch, lagging (owner: agency owner) | missing (docs only) | docs/COST.md, RUNBOOK | Monthly over-order losses rise above the Rs 2 to 3 lakh baseline (derived). Measured from the actual-attendance field (O17). |
+| Kill switch, early (owner: event host) | weak: decliner/opt-out and caterer-without-approval rules are enforced in code and tested; the "host corrects more than 50% of lines" counter is not built because the host Fix on a reply is not built | dashboard counters, RUNBOOK | Host corrects more than 50% of lines in a final list; any email to a decliner/opt-out; any caterer email without approval. Action: halt, root-cause analysis, fix, redeploy. |
+| Kill switch, lagging (owner: agency owner) | weak: documented; the actual-attendance field exists (O17) but nobody has measured a month of losses yet | docs/COST.md, RUNBOOK | Monthly over-order losses rise above the Rs 2 to 3 lakh baseline (derived). Measured from the actual-attendance field (O17). |
 | Cost kill switch | present in code (guardAllowsCall, tested); alert display at stage 5 | llm_calls table, /admin/cost, cost guard before every LLM call | Alert Rs 1,000/day, kill Rs 10,000/day, monthly budget 30x alert. ALL ASSUMED (Mihir example scale). Kill stops AI calls, routes replies to needs-host-review, tells the host. |
 | Retry cap on every loop | present (reminders 2, clarify 1, LLM 3, email 3) | config RETRY_CAPS | Reminders 2, clarify 1, LLM retries 3, email send retries 3, tick batch size capped. |
 | Rule conflicts surfaced and logged | present (docs) | docs/PROJECT_CONTEXT.md "Interpretations and conflicts logged" | Known conflict: case says never contact caterer; D9 overrides (host-approved, number only). |
@@ -44,3 +44,11 @@ Trust from behaviour: audit_log records `verify_open` each time the host opens a
 
 ## Reply Reader evals status
 Not yet written as a harness and NOT run (no Gemini key and no second-provider key in this environment). Will be reported honestly at stage 6.
+| Recipient allowlist (live mode) | present (tests/allowlist.test.ts) | `src/lib/email/allowlist.ts`, `flushOutbox` | `ALLOWED_RECIPIENTS` env, never in git. A live send to an address not on the list is BLOCKED, recorded in the outbox, shown in the Emails tab and alerted to the host; empty list sends nothing. Demo rows never touch it. |
+| Demo is the default; live needs a confirmation | present (tests/safety.test.ts) | upload form, `POST /api/events`, `liveGuard.ts` | Live needs the server switch, Demo unticked and the exact email count confirmed (count and first three addresses shown). |
+| No real email in demo mode | present (tests/safety.test.ts) | dry-run adapter | Test stubs `fetch` and the live adapter to fail on any call across a full event incl. approval. |
+| Guest emails masked on screen | present (tests/allowlist.test.ts) | `MaskedText`, `MaskedEmail` | Hidden until the host clicks. Emails are also absent from the CSV and the per-guest table. |
+| Human gate before the caterer | present (tests/approve.test.ts, audit-testfiles.test.ts) | approve page, single-use token | One email, total only, once; blocked while a silent-VIP alert is not acknowledged; Hold. The dashboard Approve button mints a fresh token. |
+| Reply matching | present (tests/matching.test.ts) | `matchReply` | Gmail thread first, then reference code, then sender + [EV-xx]; ambiguous goes to host review, never guessed. |
+| Secrets and personal data | present (scan in this sprint: 0 real addresses or keys in tree and history) | `.gitignore`, Vercel env | `.env*`, `test_files/`, real-address spreadsheets ignored. |
+| Manual close and cancel | present (tests/hostcall.test.ts) | Settings tab | Confirmation tick; replies already received are read first; the caterer still needs approval. Outside the case, logged. |

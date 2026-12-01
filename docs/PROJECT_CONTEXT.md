@@ -23,10 +23,10 @@ Target map (must match the code; updated when stages land). Source: BasilBrass_C
 | Excel Intake | Input | Reads both sheets. Bad file: host told, nothing to guests. | YES (validate.ts + upload.ts; screen + host email; tested) |
 | Event State | Context | Capacity, gap, window; per guest status, plus-ones, diet, reminders_sent, clarify_sent. | YES (stage 1): tables events, guests, guest_contacts, scheduled_actions etc. (src/lib/db/schema.ts) |
 | Guests | Input | Reply by email in own words; the inbox passes each reply on. | YES in dry_run (inbound_replies + simulate form at stage 5); live inbox reading written, untested |
-| Timer & Router (code, no AI) | Processing | due_at timers (reminder after gap, max 2; window close), match reply to guest, skip declined/opted-out. | YES (stage 3: engine/tick.ts, replies.ts; tested) |
+| Timer & Router (code, no AI) | Processing | due_at timers (reminder after gap, max 2, never two at once; window close), match reply to guest (Gmail thread, then reference code, then sender + [EV-xx]; ambiguous to host review), skip declined/opted-out. | YES (engine/tick.ts, replies.ts; tested) |
 | Reply Reader (LLM) | AI | Reads free text: coming, plus-ones, Veg/Non-veg/Jain, allergy, opt-out, unclear. | YES in code (stage 4: reader/gemini.ts, prompts/reply-reader.v1.md); live call UNVERIFIED, no key |
 | Seat Allocator (code, no AI) | Output | 2 seats per VIP, then reply order within capacity, extra plus-ones waitlisted, release at close, final tally. | YES (stages 2-3, wired and tested) |
-| Email Sender | Output | Invite, reminders, clarify, waitlist, seat-confirmed, moved-up; subject starts [EV-xx]; never a decliner. | YES (stage 3: outbox.ts + templates.ts; tested) |
+| Email Sender | Output | Invite, reminders, clarify, waitlist, seat-confirmed, moved-up, host decision; subject starts [EV-xx]; never a decliner; in live mode only to ALLOWED_RECIPIENTS (others BLOCKED and alerted). | YES (outbox.ts, allowlist.ts, templates.ts; tested) |
 | Review Gate (Event Host) | Output (human gate) | Gets Final headcount and ESCALATION; sees dashboard; approves or holds. | YES (stage 5: dashboard + /e/[token]/approve; tested) |
 | Caterer | Output | One email, total headcount only, after approval. | YES (engine/approve.ts; tested: once, total only, subject [EV-xx]) |
 
@@ -114,3 +114,8 @@ CHANGELOG.md, docs/decisions/, docs/GUARDRAILS.md, docs/DEPLOYMENT.md, docs/RUNB
 - Next (Pass 2): P1.8 reply matching by thread, P2.2 three-step indicator, P2.4 reply Fix, P2.5 mailbox filter tabs, P2.7 report page, P3.2 guardrails re-run, P3.4 reader evals with a second provider, P3.5 COST.md from real runs, P3.7 deletion job.
 
 - Owner decisions (after the audit): several events = several uploads (one file per event); manual close built (A2 reversed); greeting page first; repository stays public.
+
+## Sprint close (submission day)
+- Components map as built matches the case map: single trigger (upload), Timer & Router and Seat Allocator are code, the Reply Reader is the only AI, the Review Gate (host) sits before the caterer. Additions that are not boxes on the map: recipient allowlist inside the Email Sender, manual close, host decision on a VIP's extra guests, report page.
+- Decisions: allowlist blocks (never silently drops) and alerts the host; reply matching by Gmail thread first; one file is one event (several events = several uploads); greeting page first; repo public.
+- Not done: host Fix on a misread reply, reader evals against a second provider, COST.md from real logged runs, 30-day data-deletion job.

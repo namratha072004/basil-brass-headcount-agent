@@ -1,57 +1,49 @@
 # Basil & Brass RSVP-to-Headcount Agent
 
-An agent for the Mesa "AI with Mihirr Sose" Term 2 Mid-term. An events host uploads one Excel file (guests + event). The agent emails every guest, chases the ones who have not replied (max 2 reminders), reads free-text replies ("will bring my wife", "maybe, let me check"), seats people within the venue capacity (VIPs first), and when the RSVP window closes emails the host a **Final headcount** (one line per guest, a total including plus-ones, and a dietary count) plus an **ESCALATION** for any silent VIP. The host checks a dashboard and approves; only then does the caterer get ONE email with the total number.
+Basil & Brass Events (Pune) runs client dinners and offsites of 40 to 120 guests. Today an executive emails the guest list, chases people and keeps a spreadsheet tally, and the caterer's headcount is wrong in about 1 event in 3 (Rs 40,000 to Rs 60,000 over-ordered each time).
 
-Why: wrong headcounts cost the agency Rs 40,000 to Rs 60,000 about 1 event in 3 (about Rs 2 to 3 lakh a month, derived from the case).
+This is an **agent**. The host uploads ONE Excel file (sheets `Guests` and `Event`; one file is one event). That upload is the only trigger. The agent then invites every guest, sends at most two reminders to people who stay quiet, asks one clarifying question when a reply is unclear, reads replies written in plain words, fills the seats (two reserved per VIP, then first come first served, waitlist for the rest), and when the RSVP window closes emails the host `[EV-xx] Final headcount` (plus `[EV-xx] ESCALATION [Gxxx]` for any silent VIP). The host approves on the dashboard; only then does the caterer get ONE email with the total headcount only.
 
-Status: see docs/PROJECT_CONTEXT.md (what is built and what is not).
+Live app: https://basil-brass-headcount-agent.vercel.app (no login). Repo: https://github.com/namratha072004/basil-brass-headcount-agent (public).
 
-Live (dry_run mode): https://basil-brass-headcount-agent.vercel.app (no login). Until a Gemini key is added in Vercel, guest replies cannot be read by the AI and go to the host's "needs review" list.
+## Only the Reply Reader is AI
+Timers, reminders, suppression, matching, seat allocation, the tally and every email text are code and fixed templates (`src/lib/templates.ts`). The Reply Reader (Gemini) reads only the text of a guest's reply and returns strict JSON; it never sees a name or an email address and it never writes an email. "Unclear" is a valid answer.
+
+## Modes: DEMO is the default
+- **Demo (default):** nothing is ever sent. Emails are written to the Emails tab, guest replies are typed into the Simulate form, "Tick now" and "Jump to next timer" move time forward.
+- **Live (real Gmail):** needs all of: server `EMAIL_MODE=live`, Gmail keys, an `ALLOWED_RECIPIENTS` list, Demo mode unticked on the upload page, and a confirmation that shows how many real emails go out and to whom. A send to an address that is not on `ALLOWED_RECIPIENTS` is **BLOCKED** (recorded in the outbox, shown in the Emails tab, alerted to the host). An empty list sends nothing.
 
 ## Run locally
-```bash
-npm ci
-cp .env.example .env     # optional; with no DATABASE_URL the app uses a local PGlite database in .data/
-npm run dev              # http://localhost:3000
 ```
-Default mode is `dry_run`: nothing leaves your machine.
+npm ci
+npm run dev          # http://localhost:3000, demo mode, on-disk PGlite database (no account needed)
+```
+`.env.example` lists every variable name (never values). With `DATABASE_URL` empty the app uses a local PGlite database in `.data/`. Without `GEMINI_API_KEY` set `READER_PROVIDER=mock` (keyword rules, testing only).
 
-## Live mode (real Gmail), owner only
-The default for everyone is the safe demo (dry_run: nothing is sent). The upload form has an "Owner only: send REAL emails" section: tick it and type the live code (env `LIVE_UPLOAD_CODE`) to run one event for real through Gmail. Without the code the server refuses (403), so strangers cannot make the owner's Gmail send mail. Use your own addresses when testing.
+## Use the app
+1. **Greeting page**, then **How it works**, then **Upload your guest list**. Three steps are shown: Upload, Check every row, Start. A bad file lists every problem with sheet, row and column and sends nothing to anyone. Test spreadsheets (valid and invalid) are on the page.
+2. **Event workspace** (left sidebar): **Guests & headcount** (headcount, confirmed VIPs and guests, waitlist, timeline, all guests, final list, close out and approval), **Host alerts** (silent VIPs, a VIP asking for extra guests with Allow / Keep buttons, replies that need a decision), **Emails** (every email, filter tabs by type), **Settings** (change capacity, reminder gap and window while the window is open; close the window now; cancel the event).
+3. **Report page** (sidebar link): big headcount, seated / not coming / waitlisted / never replied, dietary counts, VIPs who never replied, waitlist, every guest with a one-line reason, CSV export, a copy of the Final headcount email, the caterer approval block.
+4. **Approve**: press Approve, tick the acknowledgement if a VIP is silent, type the caterer address, confirm. The caterer gets one email; a second click sends nothing.
 
-## Two ways to upload (for people and for automated testers)
-1. The upload page (`/`): a labelled file input (`id="event-file"`, `data-testid="event-file"`), a normal submit button, no CAPTCHA, no login, no drag-only control.
-2. HTTP: `POST /api/events` with `multipart/form-data`, the Excel file in the field `file` (optional `demo=on` for no real email). Valid file: HTTP 200 `{ "event_id": "...", "event_url": "https://.../e/<token>", "status": "started", "problems": [] }` (the upload itself starts the event). Rejected file: HTTP 422 `{ "status": "rejected", "problems": [every problem], "event_url": null }` and nothing is sent to any guest.
-Example: `curl -F file=@samples/valid_02_dinner_10_guests_2_vips_tight_capacity.xlsx -F demo=on https://<app>/api/events`
-Every upload creates a NEW event with its own link; nothing is shared with earlier events. Everything about an event (name, ID, capacity, host, gap, window, guests, VIPs, caterer) comes from the file.
-
-## Use the dashboard (dry_run)
-1. Open the home page and upload `samples/BasilBrass_Input_Template.xlsx` (or your own file: sheets "Guests" and "Event").
-2. You land on the event page (an unguessable URL, no login). The **Mailbox** tab shows every email the system would send.
-3. **Simulate guest reply**: pick a guest and type their reply.
-4. **Tick now**: runs due timers; you can also advance the virtual clock so you can see reminders and the window close without waiting.
-5. At window close the host emails appear in the Mailbox. Open the approval link inside `[EV-xx] Final headcount`, read the numbers, tick the escalation acknowledgement if shown, and Approve. The caterer email appears in the Mailbox, once.
-
-The dry_run extras (Mailbox, Simulate reply, Tick now) are test aids and are NOT part of the case.
+Automated upload: `POST /api/events` (multipart field `file`) returns `{event_id, event_url, status: "started"|"rejected", problems}`, HTTP 422 on a bad file. Demo by default; real email needs `live=on` plus `confirm_live=<exact number of emails>`.
 
 ## Run the checks
-```bash
-npm test            # unit tests
-npm run typecheck
-npm run evals       # deterministic evals (these run in CI)
-npm run evals:llm   # Reply Reader evals: need GEMINI_API_KEY and a second-provider key
 ```
-
-## Mid-term submission checks (Mihir, 28 Nov)
-- [ ] The submitted link opens with no login, sign-up or dummy login.
-- [ ] The template Excel uploads without error.
-- [ ] Cases designed to pass pass; cases designed to fail fail (evals report card).
-- [ ] A short demo video (about a minute, end to end, no voiceover needed) that opens without login.
-- [ ] GitHub repo link and Vercel link both work and are submitted on time (brief said 30 Nov 11:30 pm IST; confirm any extension with the program team).
-- [ ] Components map matches what was built (docs/PROJECT_CONTEXT.md).
+npm test                 # unit and scenario tests (PGlite, no network)
+npm run evals            # the 37-case deterministic table, prints the report card
+npm run evals:llm        # Reply Reader cases (needs keys)
+npx playwright test      # screens at desktop and phone width + axe (needs a running app: UI_BASE_URL)
+python3 evals/external_uat.py   # outside-tester run against the deployed site, demo mode only
+```
+CI runs typecheck, tests and evals on every push.
 
 ## Manual steps only the owner can do
-See docs/PROJECT_CONTEXT.md "Manual steps" and docs/DEPLOYMENT.md: make the GitHub repo visible to graders (it is PRIVATE now), (Neon database and Vercel project are already created) set up the per-minute pinger on cron-job.org, add the Gemini key (and the checker key), and for real email only: Gmail OAuth.
+- In Vercel set `ALLOWED_RECIPIENTS` (comma-separated addresses or `@domain`) before any live test; keep `EMAIL_MODE=live` only if live email is wanted, otherwise `dry_run`.
+- Keep the repository public so the graders can open it (Settings > General > Danger zone > visibility).
+- Gmail OAuth keys and the Gemini key live only in Vercel env; never commit them.
+- Record the one-minute demo video; delete the paused Supabase project in its dashboard.
+- Optional: set `ALLOW_MULTI_EVENT_FILE=true` to accept several events in one file (default off: one file is one event).
 
 ## Where things are
-AGENTS.md (rules for any coding session), CHANGELOG.md, docs/ (PROJECT_CONTEXT, ARCHITECTURE, GUARDRAILS, DEPLOYMENT, RUNBOOK, COST, decisions/), prompts/ (versioned LLM prompts), evals/ (eval table and harness), samples/.
+`src/lib/engine` (tick, replies, seats, close, approve, upload), `src/lib/logic` (pure seat allocator, tally, reasons), `src/lib/intake` (validation), `src/lib/email` (adapters, allowlist), `src/lib/reader` (the only AI), `src/app` (screens and routes), `evals/`, `tests/`, `docs/` (PROJECT_CONTEXT, GUARDRAILS, GAP_AUDIT, ARCHITECTURE, COST, RUNBOOK, DEPLOYMENT, decisions/), `prompts/` (versioned Reply Reader prompt), `samples/` (test spreadsheets).

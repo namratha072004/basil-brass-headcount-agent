@@ -1,66 +1,42 @@
-# Gap audit (Prompt 3)
+# Gap audit: status per item
 
-Run in **Demo mode only**. Nothing was uploaded in Live mode and no real email was sent. Status: **Present** / **Weak** / **Missing**. "Verified by" names a test or a command that was run in this session; anything else says "not verified".
-Pass 1 (this commit): P0.1 to P0.4, P1.1 to P1.7 and the upload-page text. Pass 2 (P1.8, P1.9, P2, P3, P4) is audited below but **not yet fixed** unless stated.
+Demo mode only; no real email was sent during any audit or test. Updated at the end of the submission sprint.
 
-## Summary (after Pass 1)
-| | Present | Weak | Missing |
-|---|---|---|---|
-| P0 Safety (5) | 5 | 0 | 0 |
-| P1 Case correctness (9) | 7 | 1 | 1 |
-| P2 Dashboard (10) | 5 | 3 | 2 |
-| P3 Build requirements (8) | 3 | 4 | 1 |
-| P4 Honesty (2) | 2 | 0 | 0 |
-
-Before Pass 1 the code was: live default in production (Vercel `EMAIL_MODE=live`), `POST /api/events` sent real mail whenever the server was live, several Event rows accepted. All three were gaps.
-
-## P0 Safety
-| ID | Before | Now | Evidence | Fix |
-|---|---|---|---|---|
-| P0.1 Demo default; live needs switch + confirmation with count and first three addresses; badge on every screen | **Missing** (live default, no count shown, API sent real mail by default) | **Present** | `tests/safety.test.ts` (default dry_run, `liveSummary`, `liveConfirmed`); local run: default upload = `dry_run`; `live=on` without confirmation = HTTP 409 "would send 2 real emails (first: ...)"; wrong count = 409; Playwright S0b (DEMO badge, box ticked) | Demo is the default in the form and the API. Live needs `live=on` + `confirm_live=<exact count>` and the server switch `EMAIL_MODE=live`. The form shows the count and first three addresses and a LIVE/DEMO badge. Header badge on every page; event pages show the event's own badge. `src/lib/engine/liveGuard.ts`, `src/app/api/events/route.ts`, `UploadForm.tsx`, `HeaderMode.tsx` |
-| P0.2 No real email in demo (test fails on any call) | **Weak** (no such test) | **Present** | `tests/safety.test.ts` "demo mode makes ZERO outbound mail or network calls": `fetch` stubbed to throw, live adapter stubbed to throw, full event incl. approval; 0 non-dry-run outbox rows | test added |
-| P0.3 No secrets in repo, bundle, logs | Present (unchecked) | **Present** | Scanned in this session: 0 hits for Google/Gemini/Neon/GitHub key patterns in `git log -p --all`, in tracked files and in `.next/static`; only `.env.example` is tracked; no `NEXT_PUBLIC_` use; no log line prints env or tokens. Not verified: Vercel build logs | none needed |
-| P0.4 No login / sign-up | Present | **Present** | external run A1, A2 (no sign-in wording, HTTP 200 without login) | none |
-| P0.5 Cost kill switch | Present | **Present** | evals (kill-switch cases) in `evals/cases.ts`; `tests/reader.test.ts` | none |
-
-## P1 Case correctness
-| ID | Before | Now | Evidence | Fix |
-|---|---|---|---|---|
-| P1.1 One file = one event, flag `ALLOW_MULTI_EVENT_FILE` default false | **Missing** (several rows accepted by default) | **Present** | `tests/intake.test.ts` (default rejects with "exactly one (one event per file)"; flag on: isolation), `tests/settings.test.ts` (two events, own invites/subjects, flag on), `test_files/BAD_two_events_in_one_file.xlsx` rejected (`tests/audit-testfiles.test.ts`), Playwright S0b | flag added in `src/lib/config.ts`; upload text and sample lists follow the flag. **Decision A1: default OFF per the case and your Prompt 3. This reverses the multi-event support you asked for earlier in the chat; set `ALLOW_MULTI_EVENT_FILE=true` in Vercel to turn it back on.** |
-| P1.2 Validation with sheet, row, column | **Weak** (no column on guest errors, no row on Event errors) | **Present** | `tests/intake.test.ts` (column and row text), `tests/audit-testfiles.test.ts` (BAD_EV-04: "G005 (row 6): email is missing. (column email)", duplicate guest_id) | messages now say sheet, row, column |
-| P1.3 Timing only from the file; three files | Present | **Present** | `tests/audit-testfiles.test.ts` with your EV-01 (15/45), EV-02 (20/60), EV-03 (5/10): reminders at 15,30 / 20,40 / 5 only; close at the file's window; every subject carries its own `[EV-xx]`. Also `tests/no-hardcoding.test.ts` | none |
-| P1.4 Invite, max two reminders, one clarify, never a decliner | Present | **Present** | `tests/engine.test.ts` (evals 6 to 16), `tests/hostcall.test.ts` (reminders never together, a full gap apart) | none |
-| P1.5 Seating (15 VIPs, cap 50) | Present | **Present** | `tests/audit-testfiles.test.ts` EV-02: 14 VIPs with a plus-one, 30 others; seats <= 50, no VIP waitlisted, silent VIP's seats released at close; `tests/seating.test.ts` property tests | none |
-| P1.6 One Final headcount + ESCALATION per silent VIP | Present | **Present** | same EV-02 test: exactly 1 `final_headcount`, 1 `[EV-02] ESCALATION [G...]`, total equals seats given | none |
-| P1.7 Caterer only after approval, once, total only, escalation gate | Present | **Present** | `tests/approve.test.ts` (evals 17, 28 to 30, hold), `tests/hostcall.test.ts` (dashboard Approve) | none |
-| P1.8 Reply matching by thread / Message-ID first | **Weak** | Weak (not fixed in Pass 1) | matching is by `ref xxxxx` in the subject, then sender + `[EV-xx]`, ambiguous to review on every candidate (`tests/engine.test.ts`); the Gmail thread id / In-Reply-To is not used | Pass 2 |
-| P1.9 Only the Reader is AI; reply text only | Present | **Present** (reader evals vs a second provider: not run, see P3.4) | `tests/reader.test.ts`, `tests/templates.test.ts` (fixed templates), reader receives text only | none |
-
-## P2 Dashboard (Pass 2, not fixed yet)
-| ID | Status | Evidence / gap |
+| ID | Status | Evidence / note |
 |---|---|---|
-| P2.1 App shell, first screen is the upload | **Present (owner decision)** | Events list page, badge, "New event" exist. The first screen is a greeting page with the upload one scroll away, because you asked for that earlier. Prompt 3 says upload first. **Owner decision: keep the greeting page first, upload one scroll away.** |
-| P2.2 Three visible steps | **Weak** | exact row errors and "Nothing was sent" exist (Playwright S1); no three-step indicator |
-| P2.3 Event board | **Present** | Playwright S2: timeline with countdown from the file's gap and window, seat tiles, funnel, guest table, host alerts, activity |
-| P2.4 Latest replies with "Understood as" + host Fix | **Missing** | the guest page shows the reply and what was understood; there is no Fix action |
-| P2.5 Mailbox filter tabs | **Missing** | list of all emails with kind chips; no filter tabs |
-| P2.6 Simulator and Tick-now | **Present** | Playwright S5 |
-| P2.7 Report page | **Weak** | headcount, tiles, dietary counts, guest table, CSV export and the final list exist; no separate report page, no copy of the exact email |
-| P2.8 Guest drawer | **Weak** | a guest page with the full timeline, not a drawer |
-| P2.9 Manual close window | **Present** | built at the owner's request, for real events too (cancellation, plan changes), with a confirmation tick: `closeWindowNow` in `src/lib/engine/host.ts`; `tests/hostcall.test.ts` (reads waiting replies, one Final headcount, escalation, timers stopped, audit row, cannot run twice, caterer still needs approval); Playwright S9. Logged as an addition outside the case. |
-| P2.10 States, desktop and phone, axe | **Weak** | axe: zero serious on 8 screens at both widths (Playwright); several states (all waitlisted, reply after close) have engine tests but no designed screen check |
+| P0.1 | done | Demo default; live needs switch + exact count confirmation; badge on every screen (tests/safety.test.ts, Playwright S0b) |
+| P0.2 | done | zero network/live-adapter calls in demo across a full event (tests/safety.test.ts) |
+| P0.3 | done | scan: 0 real addresses or keys in tree, history and bundle; test_files and real-address sheets git-ignored |
+| P0.4 | done | no login anywhere (external run A1, A2) |
+| P0.5 | done | cost kill switch (evals, tests/reader.test.ts) |
+| P0.6 (sprint) | done | ALLOWED_RECIPIENTS allowlist: blocked, recorded, alerted; empty = send nothing (tests/allowlist.test.ts); guest emails masked on screen |
+| P1.1 | done | one file = one event; flag ALLOW_MULTI_EVENT_FILE default false (tests/intake.test.ts, audit-testfiles) |
+| P1.2 | done | sheet, row and column in every file error; BAD files rejected, nothing sent (tests/audit-testfiles.test.ts) |
+| P1.3 | done | EV-01/02/03 timing from the file only (tests/audit-testfiles.test.ts, no-hardcoding.test.ts) |
+| P1.4 | done | invite, max 2 reminders, 1 clarify, decliner never emailed (EV-01 end-to-end test, tests/engine.test.ts) |
+| P1.5 | done | EV-02 15 VIPs cap 50: no VIP waitlisted, never over capacity, release at close (audit-testfiles, seating.test.ts) |
+| P1.6 | done | one Final headcount, one ESCALATION per silent VIP, exact line format (audit-testfiles) |
+| P1.7 | done | caterer only after approval, once, total only, blocked while escalation unacknowledged (EV-01 test, approve.test.ts) |
+| P1.8 | done | thread first, then reference, then sender + [EV-xx], ambiguous to review (tests/matching.test.ts) |
+| P1.9 | done | only the Reader is AI, text only; reader evals vs a second provider NOT run (needs a key) |
+| P2.1 | done | owner decision: greeting page first, upload one scroll away |
+| P2.2 | done | three-step indicator Upload / Check every row / Start with row errors (Playwright S10) |
+| P2.3 | done | board: timeline with countdown, seat tiles, funnel, guest table, alerts, activity |
+| P2.4 | not done | host Fix on a misread reply (A4); the guest page shows the reply and what was understood |
+| P2.5 | done | mailbox filter tabs by type incl. Errors and blocked (Playwright S10) |
+| P2.6 | done | simulator and Tick now, labelled test mode |
+| P2.7 | done | separate report page, CSV export (no emails), Final headcount copy, caterer approval block (Playwright S10) |
+| P2.8 | done | guest page with full timeline (a page, not a drawer) |
+| P2.9 | done | manual close window with confirmation, demo and live (tests/hostcall.test.ts, Playwright S9) |
+| P2.10 | partly | axe zero serious on all screens at desktop and phone; some states have engine tests only |
+| P3.1 | done | PROJECT_CONTEXT, CHANGELOG, handoff current |
+| P3.2 | done | GUARDRAILS re-run this sprint incl. allowlist, human gate, kill switches (two are weak, stated) |
+| P3.3 | done | components map as built matches the case (PROJECT_CONTEXT) |
+| P3.4 | partly | 37/37 deterministic evals in CI; reader evals with a second-provider checker not run |
+| P3.5 | partly | llm_calls, kill switch and /admin/cost exist; COST.md not filled from real runs |
+| P3.6 | done | ADRs 0001-0010 (0009 demo default, 0010 allowlist and thread matching) |
+| P3.7 | not done | data-deletion job (30 days) not built; ARCHITECTURE rent/build answers not re-verified |
+| P3.8 | done | local = GitHub, CI green; repo public by owner decision |
+| P4.1/P4.2 | done | claims name their test; needs-the-owner list is in the README |
 
-## P3 Build requirements (Pass 2)
-| ID | Status | Note |
-|---|---|---|
-| P3.1 PROJECT_CONTEXT and CHANGELOG current | **Present** | updated in this pass |
-| P3.2 GUARDRAILS table re-run | **Weak** | not re-run since the host-decision, approve-button and demo-default changes |
-| P3.3 Components map matches | **Present** | no structural change; map in the parent folder unchanged |
-| P3.4 Evals | **Weak** | 37/37 deterministic pass in CI; the Reader cases against a second-provider checker were not run (needs a second key) |
-| P3.5 Cost module | **Weak** | `llm_calls`, kill switch and `/admin/cost` exist (page is unlinked from the header on your request); `docs/COST.md` is not filled from real runs |
-| P3.6 ADRs | **Weak** | 0001 to 0008 exist; 0009 (this pass) covers demo default, live confirmation, one-event flag. Missing: reply matching by thread, caterer override |
-| P3.7 Rent/own, build/buy, data deletion | **Missing** | not verified in `docs/ARCHITECTURE.md`; no 30-day deletion job |
-| P3.8 GitHub sync | **Present** | local = remote, CI green. **Owner decision: the repo stays public.** |
-
-## P4 Honesty
-P4.1: every "Present" above names the test or command run in this session. P4.2: see "needs the owner" in the final report.
+**Totals: 29 done, 3 partly, 2 not done.**
