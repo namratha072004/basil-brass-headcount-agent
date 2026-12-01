@@ -71,6 +71,10 @@ Audited 2026-12-01; result and fixes in CHANGELOG ("Fixed"). Guard: tests/no-har
 6. D4 wording: extra plus-ones of a VIP (beyond one) are neither seated nor waitlisted; they appear as a "host's call" flag in the Final headcount email and on the dashboard.
 7. Final headcount email: the guest lines are exactly the case format. A short "Notes for the host" block (VIP extra plus-ones, allergy flags, review items) and the approval link come after the dietary counts.
 
+## Latest verified state (2026-12-01, end of session)
+- Production (main): external test against the deployed site passes 53 of 53 cases (docs/TEST_REPORT.md; run `python3 evals/external_uat.py`). Unit tests 97, deterministic evals 37/37.
+- Prompt 2 (dashboard redesign) is on the branch `dashboard-v2`, NOT merged or deployed: tokens + contrast check, new board/tabs, upload validation card, guest timeline, /design gallery. Playwright+axe pass for upload, board, mailbox/simulate and guest screens at desktop and phone; the close-out/alerts/approve screen test does not pass yet (not investigated). Merge only after that passes.
+
 ## Open issues and next steps
 - Stage 1 to 6 per BasilBrass_Claude_Code_Prompt_1.md section O2.
 - Gemini request/response format must be checked against current Google docs at stage 4 (the docs site now redirects to aistudio.google.com and shows a new "Interactions" API next to the old `generateContent`). Reply Reader evals need a Gemini key and a second-provider key; not available yet, so those cannot be run (honest status in GUARDRAILS.md).
