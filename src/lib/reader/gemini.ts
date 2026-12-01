@@ -25,30 +25,42 @@ export function createGeminiReader(sql: Sql, fetchImpl: typeof fetch = fetch): R
       if (!guard.ok) return { status: "unavailable", reason: guard.reason };
 
       let lastErr = "unknown error";
+      let skipTemperature = false;
       for (let attempt = 1; attempt <= RETRY_CAPS.llm; attempt++) { // every loop is capped
         let inTok = 0, outTok = 0;
         try {
-          const res = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-            method: "POST",
-            headers: { "x-goog-api-key": key, "content-type": "application/json" },
-            body: JSON.stringify({
-              systemInstruction: { parts: [{ text: readerPrompt() }] },
-              contents: [{ role: "user", parts: [{ text: `<reply>\n${replyText}\n</reply>` }] }],
-              generationConfig: { temperature: 0, responseMimeType: "application/json" },
-            }),
-          });
+          const useGenerate = (process.env.GEMINI_API || "interactions") === "generate";
+          // Default: the Interactions API (what Google's docs show today; new "auth" keys are documented there).
+          // GEMINI_API=generate switches to the older generateContent call (legacy per Google, still supported).
+          const res = await fetchImpl(
+            useGenerate ? `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent` : "https://generativelanguage.googleapis.com/v1beta/interactions",
+            {
+              method: "POST",
+              headers: { "x-goog-api-key": key, "content-type": "application/json", ...(useGenerate ? {} : { "Api-Revision": "2026-05-20" }) },
+              body: JSON.stringify(
+                useGenerate
+                  ? { systemInstruction: { parts: [{ text: readerPrompt() }] }, contents: [{ role: "user", parts: [{ text: `<reply>\n${replyText}\n</reply>` }] }], generationConfig: { temperature: 0, responseMimeType: "application/json" } }
+                  : { model, system_instruction: readerPrompt(), input: `<reply>\n${replyText}\n</reply>`, response_format: { type: "text", mime_type: "application/json" }, ...(skipTemperature ? {} : { generation_config: { temperature: 0 } }) },
+              ),
+            },
+          );
           const raw = await res.text();
           if (!res.ok) {
             lastErr = `Gemini HTTP ${res.status}: ${raw.slice(0, 160)}`;
             await logLlmCall(sql, { eventPk: ctx.eventPk, replyId: ctx.replyId, model, inTok: 0, outTok: 0, ok: false, error: lastErr, attempt });
+            // UNCONFIRMED in the docs: whether Interactions accepts temperature. If it is rejected, retry without it.
+            if (res.status === 400 && /temperature|generation_config/i.test(raw) && !skipTemperature) { skipTemperature = true; continue; }
             if ([400, 401, 403, 404].includes(res.status)) return { status: "unavailable", reason: lastErr }; // permanent: abort and escalate
             await sleep(500 * 2 ** (attempt - 1));
             continue; // transient (429, 5xx): retry up to the cap
           }
           const j = JSON.parse(raw);
-          inTok = j.usageMetadata?.promptTokenCount ?? 0;
-          outTok = (j.usageMetadata?.candidatesTokenCount ?? 0) + (j.usageMetadata?.thoughtsTokenCount ?? 0);
-          const text: string = j.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "";
+          // usage: generateContent -> usageMetadata; Interactions -> usage.total_*_tokens (field names from docs summary, defensive)
+          inTok = j.usageMetadata?.promptTokenCount ?? j.usage?.total_input_tokens ?? 0;
+          outTok = useGenerate ? (j.usageMetadata?.candidatesTokenCount ?? 0) + (j.usageMetadata?.thoughtsTokenCount ?? 0) : (j.usage?.total_output_tokens ?? 0) + (j.usage?.total_thought_tokens ?? 0);
+          const text: string = useGenerate
+            ? j.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? ""
+            : (j.output_text ?? [...(j.steps ?? [])].reverse().find((st: any) => st?.type === "model_output")?.content?.map((c: any) => c.text ?? "").join("") ?? "");
           const parsed = ParsedReplySchema.safeParse(JSON.parse(text.replace(/^```json\s*|```\s*$/g, "").trim()));
           if (!parsed.success) throw new Error("reader JSON did not match the schema: " + parsed.error.issues[0]?.message);
           await logLlmCall(sql, { eventPk: ctx.eventPk, replyId: ctx.replyId, model, inTok, outTok, ok: true, attempt });
