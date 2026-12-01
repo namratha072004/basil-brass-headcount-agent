@@ -25,7 +25,7 @@ export default function UploadForm() {
       <label style={{ fontWeight: 400 }}><input type="checkbox" name="replace" /> Replace the running event with the same event ID (stops its timers; nothing is emailed about it)</label>
       <details style={{ margin: "10px 0" }}>
         <summary><b>Owner only: send REAL emails (live mode)</b></summary>
-        <p className="mute">Default is the safe demo (dry_run): nothing is sent. Tick this only to test real Gmail. Needs the live code. Real emails go to every address in the file and the host address. Up to 120 guests (the case ceiling).</p>
+        <p className="mute">Default is the safe demo (dry_run): nothing is sent. Tick this only to test real Gmail. Needs the live code. Real emails go to every address in the file and the host address.</p>
         <label style={{ fontWeight: 400 }}><input type="checkbox" name="live" /> Send real emails</label>
         <label htmlFor="livecode">Live code</label><input id="livecode" name="livecode" type="password" autoComplete="off" />
       </details>

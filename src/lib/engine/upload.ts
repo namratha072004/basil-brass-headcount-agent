@@ -3,7 +3,6 @@ import type { Sql } from "../db/sql";
 import { dryRunAdapter, type EmailAdapter } from "../email/adapter";
 import { parseWorkbook, validateIntake, type IntakeResult } from "../intake/validate";
 import * as T from "../templates";
-import { LIVE_MAX_GUESTS } from "../config";
 import { audit } from "./audit";
 import { baseUrl } from "./close";
 import { createEvent, EventAlreadyRunningError } from "./createEvent";
@@ -49,11 +48,6 @@ export async function handleUpload(
     return { ok: false, errors: result.errors, warnings: result.warnings, hostNotified };
   }
 
-  if (opts.emailMode === "live" && result.guests.length > LIVE_MAX_GUESTS) {
-    const msg = `Live (real email) events are limited to ${LIVE_MAX_GUESTS} guests; this file has ${result.guests.length}. Nothing was sent.`;
-    await audit(sql, null, "warn", "live_cap", msg);
-    return { ok: false, errors: [msg], warnings: result.warnings, hostNotified: false };
-  }
   let created;
   try {
     created = await createEvent(sql, result.event, result.guests, { now: opts.now, emailMode: opts.emailMode, warnings: result.warnings, replaceRunning: opts.replaceRunning });
