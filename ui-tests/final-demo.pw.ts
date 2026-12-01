@@ -35,7 +35,7 @@ test.describe("final demo check (EV-01)", () => {
       if (await b.count()) { await b.click(); await page.waitForTimeout(9000); await page.goto(url); await expect(page.getByRole("navigation", { name: "Event sections" })).toBeVisible(); }
     }
     await expect(page.getByText("Awaiting approval").first()).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByTestId("final-list")).toContainText("G001 |");
+    await expect(page.getByTestId("final-list")).toContainText("G001 | ATTENDING | 2"); // "with my wife" is a plus-one, not a reply for other guests
     await page.screenshot({ path: path.join(SHOTS, "final-3-closed.png"), fullPage: true });
 
     await page.goto(`${url}?tab=emails&kind=final`);
