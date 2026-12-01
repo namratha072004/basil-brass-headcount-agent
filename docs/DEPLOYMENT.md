@@ -29,7 +29,7 @@ $$);
 
 ## Manual steps only a person can do
 1. Make the GitHub repo visible to graders before submission.
-2. Create the Supabase project; copy the pooler connection string to Vercel `DATABASE_URL`. The app creates its tables on first request (idempotent migration), or run `src/lib/db/schema.sql` in the SQL editor.
+2. Create the Supabase project; copy the pooler connection string to Vercel `DATABASE_URL`. The app creates its tables on first request (idempotent migration), or run `src/lib/db/schema.ts (SCHEMA_SQL)` in the SQL editor.
 3. Import the GitHub repo into Vercel; add the env vars above; keep `EMAIL_MODE=dry_run` until Gmail OAuth exists.
 4. Run the pg_cron SQL above.
 5. Enable GitHub secret scanning and push protection (Settings > Code security).

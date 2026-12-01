@@ -24,6 +24,6 @@ Debug in this order:
 | Nothing happens after the window time | The per-minute tick is not running (pg_cron job missing, wrong URL/secret) | Check `cron.job_run_details` in Supabase; test with `curl -X POST -H "x-tick-secret: ..." <app>/api/tick`. Use "Tick now" on the event page. |
 | Invites slow in live mode | Gmail per-user send limit (about 60 a minute) | Expected; outbox drains every tick. |
 | Upload rejected "EV-01 is still running" | Same event_id uploaded twice (O16) | Tick "replace the running event" on the upload form, or stop the old event first. |
-| App errors on first load against Supabase | Pooler string wrong, or tables not created | Check `DATABASE_URL`; run `src/lib/db/schema.sql`. |
+| App errors on first load against Supabase | Pooler string wrong, or tables not created | Check `DATABASE_URL`; run `src/lib/db/schema.ts (SCHEMA_SQL)`. |
 | Supabase project paused | Free-tier inactivity | Restore from the Supabase dashboard; the minute tick prevents it once running. |
 | Gmail refresh token stops working | OAuth app in Testing status may expire tokens (NOT verified yet) | Re-authorise; move the OAuth app to production status. |

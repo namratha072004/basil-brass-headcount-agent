@@ -3,7 +3,8 @@
 Last updated: 2026-12-01 by Claude Code (Sonnet 5.5) session 1, on the owner's MacBook
 
 ## Status
-- Stage 0 (FIRST TASKS): project skeleton and documents created. No feature code yet.
+- Stage 0 (FIRST TASKS): done, pushed.
+- Stage 1 (data model and intake): done. Schema (12 tables, RLS on), PGlite + pg drivers, Excel parsing (SheetJS), full validation (case rule 13, O2, O4, O13), createEvent (persists event/guests/contacts, schedules timers as due_at rows, O11, O16). 26 unit tests pass. NOT yet built: upload page, host error email (stage 3 wires the validation-error template), invites.
 - Nothing is deployed. No keys have been added. The GitHub repo is private (see "Manual steps").
 - Skill Step 0 note: the live playbook doc (Claude Docs id 04862188-...) could not be read from this session (access denied), so the snapshot inside `skills/mesa-ai-build-checks-and-guardrails/references/playbook-snapshot.md` (update log to 29 Nov 2026) was used. Nothing from the live doc is used.
 
@@ -13,8 +14,8 @@ Target map (must match the code; updated when stages land). Source: BasilBrass_C
 | Actor | Stage | What it does | Built? |
 |---|---|---|---|
 | Event Host | Trigger | Uploads the Excel file (Guests + Event). The only trigger. | not yet |
-| Excel Intake | Input | Reads both sheets. Bad file: host told, nothing to guests. | not yet |
-| Event State | Context | Capacity, gap, window; per guest status, plus-ones, diet, reminders_sent, clarify_sent. | not yet |
+| Excel Intake | Input | Reads both sheets. Bad file: host told, nothing to guests. | PARTLY (stage 1): parse + validate done and tested (src/lib/intake/validate.ts); host email + screen wiring at stages 3 and 5 |
+| Event State | Context | Capacity, gap, window; per guest status, plus-ones, diet, reminders_sent, clarify_sent. | YES (stage 1): tables events, guests, guest_contacts, scheduled_actions etc. (src/lib/db/schema.ts) |
 | Guests | Input | Reply by email in own words; the inbox passes each reply on. | not yet |
 | Timer & Router (code, no AI) | Processing | due_at timers (reminder after gap, max 2; window close), match reply to guest, skip declined/opted-out. | not yet |
 | Reply Reader (LLM) | AI | Reads free text: coming, plus-ones, Veg/Non-veg/Jain, allergy, opt-out, unclear. | not yet |
@@ -31,9 +32,9 @@ Each is the conservative behaviour behind ONE config constant (src/lib/config.ts
 | # | Decision | Behaviour implemented / planned | Where | Stage |
 |---|---|---|---|---|
 | O1 | Caterer address and approval without a login | Optional `caterer_email` column in Event sheet; if absent the approve page asks the host to type it. The Final headcount email carries a single-use approval link (random token, only its SHA-256 hash stored). Dashboard is at an unguessable URL. While a VIP escalation is open: red warning and an explicit acknowledgement tick before Approve works. | config `APPROVAL`, approvals table | 5 |
-| O2 | host_email empty | Nobody to email: loud error on the upload screen and in the log; nothing to guests. | intake validation | 1 |
+| O2 | host_email empty | Nobody to email: loud error on the upload screen and in the log; nothing to guests. BUILT (validation + test); screen at stage 5. | intake validation | 1 |
 | O3 | ESCALATION timing | Sent at window close. Send point is ONE function `sendEscalations()`. | engine/close | 3 |
-| O4 | Capacity < 2 seats per VIP | Invalid file: "capacity is smaller than two seats per VIP". Host told, nothing to guests. | intake validation | 1 |
+| O4 | Capacity < 2 seats per VIP | Invalid file: "capacity is smaller than two seats per VIP". Host told, nothing to guests. BUILT + tested. | intake validation | 1 |
 | O5 | Seat-confirmed email | Sent to every guest whose seat is reserved, VIPs who say yes included. All templates in ONE file (src/lib/templates.ts). | templates | 3 |
 | O6 | Reply order and changed answers | Reply order = time of the first reply that made the guest clearly attending. A later change is NOT auto-resolved: guest goes to "needs host review", earlier state kept until the host decides. | engine/replies | 3-4 |
 | O7 | Clarifying email vs reminders | Clarify does NOT count toward the 2 reminders. Unanswered at close = not attending. | engine | 3 |
@@ -42,10 +43,10 @@ Each is the conservative behaviour behind ONE config constant (src/lib/config.ts
 | O10 | "Yes" with nothing on plus-ones/diet | plus_ones = 0 shown as "not stated". Person with no stated diet counted under "Not stated". Never guess a diet. | reader + tally | 2, 4 |
 | O11 | Second reminder spacing | Second reminder one gap after the first. Only reminders due strictly before close are scheduled, so a long gap means fewer than two. | engine/schedule | 3 |
 | O12 | Messy mail | Bounces, out-of-office, unknown senders, one reply covering several guests: never counted; logged and put in "needs host review". No limit on plus-ones except capacity. | engine/replies | 3-4 |
-| O13 | File rules beyond the case | Block file (host told, nothing to guests) on: duplicate guest_id or email; vip not Yes/No (case-insensitive, blank = No); non-numeric or zero capacity/gap/window; window shorter than gap. Window above 120 minutes: warn only. | validate | 1 |
+| O13 | File rules beyond the case | Block file (host told, nothing to guests) on: duplicate guest_id or email; vip not Yes/No (case-insensitive, blank = No); non-numeric or zero capacity/gap/window; window shorter than gap. Window above 120 minutes: warn only. BUILT + tested (window equal to gap: warning, no reminder). | validate | 1 |
 | O14 | Replies after close | Not counted. Logged and shown on the dashboard. | engine/replies | 3 |
 | O15 | Email route and testing | Adapter interface with `dry_run` (DEFAULT; Mailbox view, Simulate guest reply form, Tick now; NOT part of the case) and `live` (Gmail API with OAuth). `live` stays disabled until keys are added. | email adapter | 3 |
-| O16 | Several events at once | Everything keyed by event_id. Reply matched by sender address plus the `[EV-xx]` prefix. Ambiguous match goes to "needs host review". Re-upload of a still-running event_id is blocked unless the host ticks "replace" (stops the old event's timers; no email sent about it). | engine | 1, 3 |
+| O16 | Several events at once | Everything keyed by event_id. Reply matched by sender address plus the `[EV-xx]` prefix. Ambiguous match goes to "needs host review". Re-upload of a still-running event_id is blocked unless the host ticks "replace" (stops the old event's timers; no email sent about it). createEvent BUILT + tested; form tick at stage 5. | engine | 1, 3 |
 | O17 | Named owner and accuracy | Named owner: the event host. Optional "actual attendance" field on the dashboard so accuracy can be measured later. | dashboard | 5 |
 
 ### Interpretations and conflicts logged (rule conflicts surfaced, not silent)
@@ -76,12 +77,13 @@ GitHub (account: namratha072004, `gh auth login` done); Supabase project (DATABA
 
 ## Session handoff
 Last updated by: Claude Code (Sonnet 5.5), owner's MacBook, 2026-12-01
-In progress (half-finished): nothing half-finished; stage 0 scaffolding only.
-Next step: commit and push stage 0; then Stage 1 (data model and intake).
+In progress (half-finished): nothing.
+Next step: Stage 2 (pure logic: seat allocator D1-D4, final tally, Final headcount and ESCALATION composers, unit tests).
 Gotchas the next session must know:
 - The project lives in the subfolder `basil-brass-headcount-agent/` of BasilBrass_Events; the reference files stay in the parent folder and must not be edited.
 - No Docker here: local database is PGlite (real Postgres in WASM), production is Supabase Postgres via `pg`. SQL must stay portable between the two (no Supabase-only extensions in app queries).
 - TypeScript is pinned to 5.x (7.x exists but Next 16 tooling expects 5.x).
+- Schema lives in src/lib/db/schema.ts (not a .sql file) so it bundles on Vercel; it runs idempotently on first connection.
 - SheetJS is installed from the vendor CDN tarball (the npm `xlsx` package is stale and has known vulnerabilities).
 
 ## Where to look
