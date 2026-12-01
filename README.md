@@ -6,6 +6,8 @@ Why: wrong headcounts cost the agency Rs 40,000 to Rs 60,000 about 1 event in 3 
 
 Status: see docs/PROJECT_CONTEXT.md (what is built and what is not).
 
+Live (dry_run mode): https://basil-brass-headcount-agent.vercel.app (no login). Until a Gemini key is added in Vercel, guest replies cannot be read by the AI and go to the host's "needs review" list.
+
 ## Run locally
 ```bash
 npm ci

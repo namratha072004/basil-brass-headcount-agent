@@ -2,8 +2,8 @@
 
 Flow: local code -> GitHub (push every time) -> Vercel, deploys from the `main` branch after CI passes.
 
-Host project: Vercel project `basil-brass-headcount-agent` (to be created by the owner; URL not yet known).
-Database: Supabase Postgres (free tier) reached by the pooler connection string in `DATABASE_URL`.
+Host project: Vercel `mesa-ai1/basil-brass-headcount-agent`, production URL https://basil-brass-headcount-agent.vercel.app (verified open with no login). Git is connected: each push to main deploys. NOTE: Vercel deploys on push independently of CI; CI is the quality gate we read, not a Vercel block (to make it a hard gate, enable "Require status checks" via GitHub branch protection or Vercel's deployment checks).
+Database: Supabase project ref pjcbkbgroegekychdcnd (ap-south-1). The app uses the limited role `bbapp` (full rights on the app tables via per-table RLS policies for that role only; the anon key sees nothing). The app does NOT create tables at runtime when they exist; the schema came from the migration `initial_schema` (same SQL as src/lib/db/schema.ts). Pooler: aws-0-ap-south-1.pooler.supabase.com:6543 (transaction mode; the direct db host is IPv6-only and cannot be used from Vercel).
 
 ## Environment variable names (never values)
 EMAIL_MODE, APP_BASE_URL, DATABASE_URL, GEMINI_API_KEY, GEMINI_MODEL, GEMINI_INPUT_INR_PER_M, GEMINI_OUTPUT_INR_PER_M, CHECKER_PROVIDER, ANTHROPIC_API_KEY, CHECKER_MODEL, COST_ALERT_INR_PER_DAY, COST_KILL_INR_PER_DAY, COST_MONTHLY_BUDGET_INR, TICK_SECRET, GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN, GMAIL_SENDER_ADDRESS. Optional: READER_PROVIDER (gemini default; `mock` is for tests only and shows a banner).
@@ -25,7 +25,7 @@ select cron.schedule('basil-brass-tick', '* * * * *', $$
     body := '{}'::jsonb);
 $$);
 ```
-(To be verified against current Supabase docs when deploying at stage 6; not run yet.)
+DONE for this project via the Supabase connector (job `basil-brass-tick`). Check it runs: `select * from cron.job_run_details order by start_time desc limit 5;` and `select status_code, content from net._http_response order by created desc limit 5;`.
 
 ## Manual steps only a person can do
 1. Make the GitHub repo visible to graders before submission.
