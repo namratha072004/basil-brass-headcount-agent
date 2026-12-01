@@ -8,7 +8,7 @@ import { RETRY_CAPS } from "../config";
 import { costOf, guardAllowsCall, logLlmCall } from "../cost";
 import { ParsedReplySchema, type ReadContext, type Reader, type ReaderOutcome } from "./types";
 
-export const PROMPT_VERSION = "reply-reader.v2";
+export const PROMPT_VERSION = "reply-reader.v3";
 let prompt: string | null = null;
 export const readerPrompt = () => (prompt ??= readFileSync(path.join(process.cwd(), "prompts", `${PROMPT_VERSION}.md`), "utf8"));
 

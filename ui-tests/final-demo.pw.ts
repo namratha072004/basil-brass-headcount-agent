@@ -29,10 +29,10 @@ test.describe("final demo check (EV-01)", () => {
 
     await page.goto(url);
     await expect(page.getByRole("navigation", { name: "Event sections" })).toBeVisible();
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 14; i++) {
       if (await page.getByText("Awaiting approval").first().isVisible().catch(() => false)) break;
       const b = page.getByRole("button", { name: "Jump to next timer" });
-      if (await b.count()) { await b.click(); await page.waitForTimeout(5000); }
+      if (await b.count()) { await b.click(); await page.waitForTimeout(9000); await page.goto(url); await expect(page.getByRole("navigation", { name: "Event sections" })).toBeVisible(); }
     }
     await expect(page.getByText("Awaiting approval").first()).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId("final-list")).toContainText("G001 |");

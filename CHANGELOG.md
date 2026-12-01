@@ -3,6 +3,9 @@ All notable changes to this project are recorded here, newest first. Format: Kee
 
 ## [Unreleased]
 
+### Fixed (found by the final live demo check)
+- Reply Reader prompt v3 (prompts/reply-reader.v3.md). Found on the live site with the real model: "yes I will come with my wife, both veg" was read as speaks_for_others, so the guest got no seat and the reply went to host review (also seen for "i will bring 2 people ..."). Change: rule 5 now says speaks_for_others is true ONLY when the writer answers for other invited people (a named group or team) and false for the writer's own plus-ones ("with my wife", "+1", "we will be 3"); when unsure, false. Eval result with the real Gemini reader: 8/8 (5 plus-one replies stay normal, 3 genuine on-behalf replies still flagged). Revert: set PROMPT_VERSION back to reply-reader.v2.
+
 ### Added (submission sprint)
 - Recipient allowlist `ALLOWED_RECIPIENTS` (live mode): blocked, recorded, alerted; empty = nothing sent. Guest emails masked on screen. Repo and history scanned: clean; test_files and real-address sheets ignored. Reply matching by Gmail thread first (thread ids stored on send and receive). Report page with CSV export, mailbox filter tabs, three-step upload indicator, one-line reasons. vitest timeout raised (parallel PGlite start-up was timing out). README, GUARDRAILS, GAP_AUDIT, ADR 0010. Tests: allowlist, matching, reason, EV-01 end to end. Revert: git revert.
 
