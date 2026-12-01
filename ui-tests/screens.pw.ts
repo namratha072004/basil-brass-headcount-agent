@@ -42,6 +42,8 @@ test.describe.serial("screens", () => {
     await expect(page.getByText("Nothing was sent to any guest.").first()).toBeVisible();
     await expect(page.getByText(/G002 \(row 3\): email is missing/)).toBeVisible();
     await shot(page, "S1-invalid", info.project.name); await axe(page, "S1-invalid");
+    await page.getByTestId("remove-file").click();
+    await expect(page.getByText("Nothing was sent to any guest.")).toHaveCount(0); await expect(page.getByTestId("event-file")).toHaveValue("");
   });
   test("S1 upload: valid file starts the event and opens the board", async ({ page }, info) => {
     await page.goto("/");

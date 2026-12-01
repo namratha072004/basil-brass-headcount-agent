@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 interface Summary { eventName: string; eventId: string; capacity: number; hostEmail: string; catererEmail: string | null; gap: number; window: number; guests: number; vips: number; reservedSeats: number; openSeats: number }
 type Check = { valid: boolean; problems: string[]; warnings: string[]; summary?: Summary; summaries?: Summary[] };
@@ -14,6 +14,9 @@ export default function UploadForm({ live }: { live: boolean }) {
   const [cards, setCards] = useState<Summary[]>([]);
   const totalGuests = cards.reduce((n, c) => n + c.guests, 0);
   const [demo, setDemo] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [hasFile, setHasFile] = useState(false);
+  const clear = () => { if (fileRef.current) fileRef.current.value = ""; setHasFile(false); setProblems(null); setWarnings([]); setCard(null); setCards([]); };
   const real = live && !demo; // real emails: the host must see the file summary and confirm once
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
@@ -38,7 +41,8 @@ export default function UploadForm({ live }: { live: boolean }) {
   return (
     <form className="card" onSubmit={submit} aria-label="Upload the guest file">
       <label htmlFor="event-file">Excel file (.xlsx) with the sheets Guests and Event</label>
-      <input id="event-file" data-testid="event-file" name="file" type="file" accept=".xlsx" required onChange={() => { setCard(null); setCards([]); setProblems(null); }} />
+      <input id="event-file" data-testid="event-file" name="file" type="file" accept=".xlsx" required ref={fileRef} onChange={(e) => { setHasFile(!!e.target.files?.length); setCard(null); setCards([]); setProblems(null); setWarnings([]); }} />
+      {(hasFile || problems || card) && <p style={{ margin: "6px 0 0" }}><button type="button" className="sec" onClick={clear} data-testid="remove-file">Remove file and start over</button></p>}
       <p className="small mute">Not sure what it looks like? <a href="/BasilBrass_Input_Template.xlsx">Download the template</a>.</p>
       <label className="inline"><input type="checkbox" name="demo" checked={demo} onChange={(e) => { setDemo(e.target.checked); setCard(null); setCards([]); }} /> Demo mode: do NOT send real emails (emails are only shown in the Mailbox, replies are typed in)</label>
 
