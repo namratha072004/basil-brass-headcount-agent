@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { emailMode, getAdapter } from "@/lib/email";
@@ -26,10 +27,16 @@ export async function POST(req: Request) {
     const sql = await getDb();
     const r = await handleUpload(sql, Buffer.from(await file.arrayBuffer()), { now: new Date(), emailMode: mode, live: () => getAdapter("live") });
     if (!r.ok) return reject(r.errors, 422, { warnings: r.warnings, hostNotified: r.hostNotified, event_id: r.eventId ?? null });
-    return NextResponse.json({
+    // remember THIS browser's events (so the home page can list only the host's own events, never other people's links)
+    const jar = await cookies();
+    let mine: string[] = []; try { mine = JSON.parse(jar.get("my_events")?.value ?? "[]"); } catch { mine = []; }
+    const tok = new URL(r.dashboardUrl!).pathname.split("/").pop()!;
+    const res = NextResponse.json({
       event_id: r.eventId, event_url: r.dashboardUrl, status: "started", problems: [], warnings: r.warnings, mode,
       ok: true, errors: [], hostNotified: false, eventPk: r.eventPk, dashboardUrl: r.dashboardUrl, path: new URL(r.dashboardUrl!).pathname,
     });
+    res.cookies.set("my_events", JSON.stringify([tok, ...mine.filter((x) => x !== tok)].slice(0, 12)), { path: "/", maxAge: 31536000, sameSite: "lax" });
+    return res;
   } catch (e: any) {
     console.error("upload failed", e);
     return reject([`Server error: ${e.message}`], 500);

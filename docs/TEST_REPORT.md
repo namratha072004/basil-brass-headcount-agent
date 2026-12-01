@@ -1,6 +1,6 @@
 # External test report
 
-Run against https://basil-brass-headcount-agent.vercel.app on 2026-12-01 17:38 (demo mode: no real email). Script: `evals/external_uat.py`. Result: **49 passed, 0 failed, 49 cases.**
+Run against https://basil-brass-headcount-agent.vercel.app on 2026-12-01 18:09 (demo mode: no real email). Script: `evals/external_uat.py`. Result: **53 passed, 0 failed, 53 cases.**
 
 Not testable through the UI (flagged, covered by unit tests/evals): a reply arriving AFTER close (the Simulate form disappears once the event closes), a reply from an unknown sender / bounce / auto-reply (needs a real inbox), and Gmail live mode (an outside tester has no inbox). The 'Simulate guest reply', 'Tick now' and virtual clock are dry_run test aids, not part of the case.
 
@@ -9,6 +9,10 @@ Not testable through the UI (flagged, covered by unit tests/evals): a reply arri
 | A1 | App opens without login or sign-up | GET / | HTTP 200, upload form visible, no redirect to a login page | HTTP 200, final URL https://basil-brass-headcount-agent.vercel.app/ | PASS | home page contains the upload form |
 | A2 | No sign-in / sign-up wording on the home page | GET / | none | none found | PASS | text search of the rendered page |
 | A3 | GitHub repo opens logged-out | https://github.com/namratha072004/basil-brass-headcount-agent | HTTP 200 | HTTP 200 | PASS | public repo |
+| A5 | Upload page: labelled file input with stable id and data-testid | GET / | input id="event-file" data-testid="event-file" with a visible label, a submit button, no CAPTCHA | found | PASS | home page HTML |
+| A6 | POST /api/events: valid file => JSON contract | multipart field file, valid_02 (demo=on) | HTTP 200 {event_id: 'EV-V02', event_url, status: 'started', problems: []} | HTTP 200 {"event_id": "EV-V02", "status": "started", "problems": []} event_url=yes | PASS | API response |
+| A7 | POST /api/events: invalid file => HTTP 422 rejected with every problem | multipart field file, invalid_04 | HTTP 422 {status: 'rejected', problems: [...], event_url: null} | HTTP 422 status=rejected problems=['Guests sheet, G002 (row 3): email is missing.'] event_url=None | PASS | API response |
+| A8 | Same file uploaded twice => two independent events (C4) | valid_02 uploaded twice | both started; different event_url; the first is untouched (no 'still running' block) | HTTP 200/200; same url=False | PASS | two API responses |
 | A4 | Template download link works | /samples/valid_01_original_template_1_guest.xlsx | HTTP 200 and an xlsx (zip) file | HTTP 200, starts with 'PK' | PASS | zip magic bytes |
 | B1 | Valid file accepted: valid_01_original_template_1_guest.xlsx | valid_01_original_template_1_guest.xlsx | accepted; 1 invite(s), every subject starts [EV-01]; no warning | HTTP 200, ok=True, invites=1, warnings=[] | PASS | Mailbox lists 1 invite rows (dry_run) |
 | B2 | Valid file accepted: valid_02_dinner_10_guests_2_vips_tight_capacity.xlsx | valid_02_dinner_10_guests_2_vips_tight_capacity.xlsx | accepted; 10 invite(s), every subject starts [EV-V02]; no warning | HTTP 200, ok=True, invites=10, warnings=[] | PASS | Mailbox lists 10 invite rows (dry_run) |

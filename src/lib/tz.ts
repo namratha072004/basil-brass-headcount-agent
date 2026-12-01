@@ -8,3 +8,5 @@ export async function hostTz(): Promise<string> {
 }
 /** 24-hour date and time in the given zone. */
 export const fmtDT = (d: Date | string, tz: string) => new Date(d).toLocaleString("en-GB", { timeZone: tz, hour12: false, day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+/** 24-hour time only (HH:MM:SS) in the given zone. */
+export const fmtT = (d: Date | string, tz: string) => new Date(d).toLocaleTimeString("en-GB", { timeZone: tz, hour12: false });

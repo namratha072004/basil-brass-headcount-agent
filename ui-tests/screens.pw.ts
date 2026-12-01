@@ -1,0 +1,73 @@
+// Drives the real screens (S1 to S7 + design gallery), takes screenshots at desktop and phone width, and runs axe on each.
+import { test, expect, type Page } from "@playwright/test";
+import { AxeBuilder } from "@axe-core/playwright";
+import path from "node:path";
+
+const SAMPLES = path.join(__dirname, "..", "public", "samples");
+const shot = (page: Page, name: string, project: string) => page.screenshot({ path: path.join(__dirname, "screenshots", `${name}-${project}.png`), fullPage: true });
+async function axe(page: Page, name: string) {
+  await page.waitForTimeout(450); // let the short fade-in finish: axe must not measure contrast mid-animation
+  const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const bad = r.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+  if (bad.length) console.log(`AXE ${name}:`, bad.map((v) => `${v.id} (${v.impact}) x${v.nodes.length}: ${v.nodes[0]?.html.slice(0, 120)}`).join(" | "));
+  expect(bad.map((v) => v.id), `axe serious/critical on ${name}`).toEqual([]);
+}
+
+test.describe.serial("screens", () => {
+  let board = "";
+  test("S1 upload: invalid file shows every problem and nothing starts", async ({ page }, info) => {
+    await page.goto("/");
+    await expect(page.getByTestId("event-file")).toBeVisible();
+    await page.getByLabel(/Demo mode/).check();
+    await page.getByTestId("event-file").setInputFiles(path.join(SAMPLES, "invalid_04_one_guest_has_no_email.xlsx"));
+    await page.getByTestId("upload-submit").click();
+    await expect(page.getByText("Nothing was sent to any guest.").first()).toBeVisible();
+    await expect(page.getByText(/G002 \(row 3\): email is missing/)).toBeVisible();
+    await shot(page, "S1-invalid", info.project.name); await axe(page, "S1-invalid");
+  });
+  test("S1 upload: valid file starts the event and opens the board", async ({ page }, info) => {
+    await page.goto("/");
+    await page.getByLabel(/Demo mode/).check();
+    await page.getByTestId("event-file").setInputFiles(path.join(SAMPLES, "valid_02_dinner_10_guests_2_vips_tight_capacity.xlsx"));
+    await page.getByTestId("upload-submit").click();
+    await page.waitForURL(/\/e\//); board = new URL(page.url()).pathname;
+    await expect(page.getByRole("heading", { name: "Client Dinner (tight capacity)" })).toBeVisible();
+    await expect(page.getByText("[EV-V02]").first()).toBeVisible();
+    await shot(page, "S2-board-start", info.project.name); await axe(page, "S2-board-start");
+  });
+  test("S5 simulate replies, S2 board updates", async ({ page }, info) => {
+    await page.goto(`${board}?tab=mailbox`);
+    for (const [g, text] of [["G003", "will bring my wife"], ["G004", "maybe, let me check"], ["G005", "can't make it"]] as const) {
+      await page.selectOption("#sim-guest", { label: new RegExp(`^${g} `) as any }).catch(async () => { const opts = await page.locator("#sim-guest option").allTextContents(); const i = opts.findIndex((o) => o.startsWith(g)); await page.selectOption("#sim-guest", { index: i }); });
+      await page.fill("#sim-text", text); await page.getByRole("button", { name: "Send reply" }).click(); await page.waitForLoadState("networkidle");
+    }
+    await shot(page, "S5-mailbox", info.project.name); await axe(page, "S5-mailbox");
+    await page.goto(board); await expect(page.getByRole("heading", { name: "Needs you" })).toBeVisible();
+    await shot(page, "S2-board-replies", info.project.name); await axe(page, "S2-board-replies");
+  });
+  test("S2 guest table filters, S6 guest page", async ({ page }, info) => {
+    await page.goto(board);
+    await page.getByLabel("Search guests by name or ID").fill("G003");
+    await expect(page.locator("tbody tr")).toHaveCount(1);
+    await page.getByRole("link", { name: /Isha|Asha|Raj|Kabir|Meera|Dev|Tara|Arjun|Vikram|Pooja|Neha/ }).first().click();
+    await expect(page.getByText("Everything that happened")).toBeVisible();
+    await shot(page, "S6-guest", info.project.name); await axe(page, "S6-guest");
+  });
+  test("close the window; S3 alerts, S4 close out, approve gate", async ({ page }, info) => {
+    await page.goto(board);
+    for (let i = 0; i < 6; i++) { const b = page.getByRole("button", { name: "Jump to next timer" }); if (!(await b.count())) break; await b.click(); await page.waitForLoadState("networkidle"); }
+    await expect(page.getByText("Awaiting approval").first()).toBeVisible();
+    await page.goto(`${board}?tab=alerts`); await expect(page.getByText("ESCALATION").first()).toBeVisible();
+    await shot(page, "S3-alerts", info.project.name); await axe(page, "S3-alerts");
+    await page.goto(`${board}?tab=closeout`); await expect(page.getByTestId("final-list")).toContainText("|");
+    await shot(page, "S4-closeout", info.project.name); await axe(page, "S4-closeout");
+    await page.getByRole("link", { name: "Approve and send to caterer" }).click();
+    await expect(page.getByText(/Open VIP escalation/)).toBeVisible();
+    await shot(page, "S4-approve", info.project.name); await axe(page, "S4-approve");
+  });
+  test("S7 cost, design gallery, home with events", async ({ page }, info) => {
+    await page.goto("/admin/cost"); await shot(page, "S7-cost", info.project.name); await axe(page, "S7-cost");
+    await page.goto("/design"); await shot(page, "design", info.project.name); await axe(page, "design");
+    await page.goto("/"); await expect(page.getByText("Your events")).toBeVisible(); await shot(page, "S1-home", info.project.name); await axe(page, "S1-home");
+  });
+});
