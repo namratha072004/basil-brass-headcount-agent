@@ -22,3 +22,5 @@ next-env.d.ts
 # local dry-run database (PGlite) and eval output
 .data/
 evals/out/
+.vercel
+.env*
