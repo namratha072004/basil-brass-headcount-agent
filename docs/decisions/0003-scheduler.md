@@ -1,5 +1,5 @@
 # 0003. Scheduler: Supabase pg_cron + pg_net every minute calling an idempotent /api/tick
-Status: accepted (setup SQL to be verified at deploy)
+Status: accepted; the pg_cron part is superseded by 0008 (Neon): an external per-minute pinger calls the same endpoint
 Date: 2026-12-01
 
 ## Context

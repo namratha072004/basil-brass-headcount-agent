@@ -9,9 +9,9 @@ Last updated: 2026-12-01 by Claude Code (Sonnet 5.5) session 1, on the owner's M
 - Stage 4 (Reply Reader): wrapper, prompt v1, cost guard done and tested with FAKE http; real Gemini call and reader evals NOT run (no key).
 - Stage 3 (engine): done and tested with a SCRIPTED reader (75 tests pass). Live Gmail adapter is written but never run. Reply Reader (Gemini) is stage 4.
 - Stage 2 (pure logic): done. Seat allocator (src/lib/logic/seating.ts: D1 to D4, recomputed each time, throws if capacity is ever exceeded), final tally (tally.ts), Final headcount + ESCALATION composers (src/lib/templates.ts, which will hold ALL email templates). 46 unit tests total pass (20 new: evals 11-14, 18-23, 25, 26, 31-34 at logic level, 500-case random capacity property, order-stability property).
-- DEPLOYED (2026-12-01): https://basil-brass-headcount-agent.vercel.app (Vercel team mesa-ai1, project basil-brass-headcount-agent, production from main). Opens with no login (HTTP 200). Use ONLY this alias: the per-deployment *.vercel.app URLs are behind Vercel login. Database: NEW Supabase project `basil-brass-headcount-agent` (ref pjcbkbgroegekychdcnd, ap-south-1), schema applied by migration `initial_schema`, app connects as the limited role `bbapp` through the pooler (aws-0-ap-south-1, port 6543). Secrets (DATABASE_URL, TICK_SECRET) are only in Vercel env vars and the owner's local scratch, never in git. EMAIL_MODE=dry_run. NO Gemini key yet: replies fail loudly into "needs review" until GEMINI_API_KEY is added in Vercel. The GitHub repo is private (see "Manual steps").
-- Per-minute clock: Supabase pg_cron job `basil-brass-tick` created (POST https://basil-brass-headcount-agent.vercel.app/api/tick with x-tick-secret). Run history was still empty when last checked: verify with `select * from cron.job_run_details order by start_time desc limit 5;`.
-- Prod DB hygiene: a bulk delete of my smoke-test rows was declined, so one STOPPED test event (EV-01, smoke test, template guest) remains in the production database. Harmless (stopped events do not block uploads) but delete it before the demo if you want a clean dashboard.
+- DEPLOYED (2026-12-01): https://basil-brass-headcount-agent.vercel.app (Vercel team mesa-ai1, project basil-brass-headcount-agent, production from main). Opens with no login (HTTP 200). Use ONLY this alias: the per-deployment *.vercel.app URLs are behind Vercel login. Database: NEON project `basil-brass-headcount-agent` (id ancient-paper-86531492, aws-ap-southeast-1, pooled string, owner role); tables are created by the app on first connection. (An earlier Supabase project was retired and paused; ADR 0008.) Secrets (DATABASE_URL, TICK_SECRET) are only in Vercel env vars and the owner's local scratch, never in git. EMAIL_MODE=dry_run. NO Gemini key yet: replies fail loudly into "needs review" until GEMINI_API_KEY is added in Vercel. The GitHub repo is private (see "Manual steps").
+- Per-minute clock: NOT YET SET UP on Neon (Neon has no pg_net). Owner step: create a cron-job.org job (every minute, POST https://basil-brass-headcount-agent.vercel.app/api/tick, header x-tick-secret = the TICK_SECRET value in Vercel). Until then timers advance only while a dashboard is open or Tick now is pressed. The old Supabase pg_cron job was removed.
+- Prod DB hygiene: the production database is the fresh Neon one (empty before the first upload). The earlier Supabase smoke-test data is irrelevant now.
 - Skill Step 0 note: the live playbook doc (Claude Docs id 04862188-...) could not be read from this session (access denied), so the snapshot inside `skills/mesa-ai-build-checks-and-guardrails/references/playbook-snapshot.md` (update log to 29 Nov 2026) was used. Nothing from the live doc is used.
 
 ## Components map (as built)
@@ -71,14 +71,14 @@ Each is the conservative behaviour behind ONE config constant (src/lib/config.ts
 - Supabase project and Vercel project must be created by the owner (manual steps below).
 
 ## Keys and accounts needed (names only, never values)
-GitHub (account: namratha072004, `gh auth login` done); Supabase project (DATABASE_URL pooler connection string); Vercel account and project; GEMINI_API_KEY; second-provider key for the evals checker (ANTHROPIC_API_KEY); live email only: GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN, GMAIL_SENDER_ADDRESS; TICK_SECRET (self-generated). See .env.example.
+GitHub (account: namratha072004, `gh auth login` done); Neon project (DATABASE_URL pooled connection string); Vercel account and project; GEMINI_API_KEY; second-provider key for the evals checker (ANTHROPIC_API_KEY); live email only: GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN, GMAIL_SENDER_ADDRESS; TICK_SECRET (self-generated). See .env.example.
 
 ## Manual steps only the owner can do
-0. DONE by Claude with the owner's access: GitHub repo, Supabase project + schema, Vercel project + env vars + deploy, pg_cron job. STILL OWNER-ONLY: Gemini API key into Vercel (GEMINI_API_KEY), making the repo visible to graders, the demo video, submission.
+0. DONE by Claude with the owner's access: GitHub repo, Neon project, Vercel project + env vars + deploy. STILL OWNER-ONLY: Gemini API key into Vercel (GEMINI_API_KEY), making the repo visible to graders, the demo video, submission.
 1. Before the Mid-term submission: make the GitHub repo openable by the graders (it is created PRIVATE because tests hold guest data). Settings > General > Danger Zone > change visibility, or add the graders as collaborators.
-2. Create the Supabase project, copy the pooler connection string into Vercel as DATABASE_URL.
+2. (Done) Neon project created; connection string is in Vercel as DATABASE_URL.
 3. Create the Vercel project from the GitHub repo, add env vars (names in .env.example), confirm deploys from main after CI passes.
-4. Add the per-minute pinger (Supabase pg_cron + pg_net) with the TICK_SECRET (see docs/DEPLOYMENT.md).
+4. Add the per-minute pinger on cron-job.org with the TICK_SECRET (see docs/DEPLOYMENT.md).
 5. Add GEMINI_API_KEY (and the checker key if you want the LLM evals).
 6. Live email only: create the Gmail OAuth client and refresh token, set EMAIL_MODE=live.
 
@@ -88,7 +88,7 @@ In progress (half-finished): nothing.
 Next step: owner adds GEMINI_API_KEY (and optionally ANTHROPIC_API_KEY) in Vercel, then run `npm run evals:llm` (NOT yet written/run: reader-cases + maker-checker still to do), then record the demo video. (dashboard + approval + routes), stage 6 (evals, CI, deploy).
 Gotchas the next session must know:
 - The project lives in the subfolder `basil-brass-headcount-agent/` of BasilBrass_Events; the reference files stay in the parent folder and must not be edited.
-- No Docker here: local database is PGlite (real Postgres in WASM), production is Supabase Postgres via `pg`. SQL must stay portable between the two (no Supabase-only extensions in app queries).
+- No Docker here: local database is PGlite (real Postgres in WASM), production is Neon Postgres via `pg`. SQL must stay portable between the two (no Supabase-only extensions in app queries).
 - TypeScript is pinned to 5.x (7.x exists but Next 16 tooling expects 5.x).
 - Schema lives in src/lib/db/schema.ts (not a .sql file) so it bundles on Vercel; it runs idempotently on first connection.
 - SheetJS is installed from the vendor CDN tarball (the npm `xlsx` package is stale and has known vulnerabilities).

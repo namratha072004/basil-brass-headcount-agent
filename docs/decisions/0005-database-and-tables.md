@@ -1,5 +1,5 @@
 # 0005. Database: Supabase Postgres via the pg driver; PGlite locally; personal data in its own table
-Status: accepted
+Status: accepted (database host changed to Neon: see 0008)
 Date: 2026-12-01
 
 ## Context

@@ -7,7 +7,7 @@ An AGENT: it sends email and acts over time. One trigger (host uploads Excel). A
 
 ## 2. Data flow (every external touchpoint, with a maintenance owner)
 1. **Upload**: host uploads the Excel file to the Next.js app on Vercel (SheetJS parses it in the server). Touchpoint: Vercel. Owner: project owner.
-2. **Database**: the app validates, then stores event, guests (no personal data), guest_contacts (name and email only, separate table), scheduled_actions, outbox in Supabase Postgres. Touchpoint: Supabase. Owner: project owner (watch free-tier pausing).
+2. **Database**: the app validates, then stores event, guests (no personal data), guest_contacts (name and email only, separate table), scheduled_actions, outbox in Neon Postgres. Touchpoint: Supabase. Owner: project owner (watch free-tier pausing).
 3. **Email out**: the Email Sender queues invite emails; the adapter sends them (dry_run: only stored in the outbox; live: Gmail API via OAuth). Touchpoint: Gmail API (live only). Owner: project owner (OAuth expiry, quota).
 4. **Replies in**: guest replies arrive by email (live: the tick reads the inbox; dry_run: typed into the Simulate form) and are stored in inbound_replies.
 5. **LLM**: the Reply Reader sends ONLY the cleaned reply text (no names, no emails, no event details beyond the question context) to Gemini and gets strict JSON back. Touchpoint: Google Gemini API. Owner: project owner (model deprecation, evals, cost changes).
@@ -18,8 +18,8 @@ An AGENT: it sends email and acts over time. One trigger (host uploads Excel). A
 | Touchpoint | Why it is needed | Fallback | Maintenance owner and what they watch |
 |---|---|---|---|
 | Vercel (hosting) | Runs the app 24/7, free | Redeploy elsewhere; app is plain Next.js | Project owner: limits, deploy status |
-| Supabase Postgres | Durable state, timers as due_at rows | Any Postgres (pg driver, plain SQL) | Project owner: pausing, storage |
-| pg_cron + pg_net (Supabase) | Minute-level ticks (Vercel Hobby cannot) | Any external per-minute pinger (cron-job.org, GitHub Actions is not minute-accurate) | Project owner: cron job health |
+| Neon Postgres | Durable state, timers as due_at rows | Any Postgres (pg driver, plain SQL) | Project owner: compute/storage allowance |
+| External per-minute pinger (cron-job.org) | Minute-level ticks (Vercel Hobby cannot; Neon has no pg_net) | Page-open tick, Tick now | Project owner: pinger health |
 | Gemini Flash-Lite | Reads free-text replies | Escalate to a stronger Gemini model by env change; if the API fails, replies go to host review | Project owner: model deprecation notices, evals after any change, price changes (Gemini prices change on 1 Jan 2027 for some models) |
 | Gmail API (live) | Sends and reads real mail | dry_run mode | Project owner: OAuth token, quota |
 | Second-provider LLM (evals only) | Maker-checker for Reply Reader evals | none needed at runtime | Project owner |
@@ -39,7 +39,7 @@ Questions: is it the core value, who monitors it, what if it fails, what are the
 | Seating rules (VIP reserve, reply order, waitlist, release) | YES | Unit tests + evals | Capacity breach is prevented by design; tests catch it | n/a | BUILD |
 | Final tally and host emails | YES | Evals; host reads it | Host sees wrong line and corrects (early kill switch counts corrections) | n/a | BUILD |
 | Email delivery | No | Provider dashboards / Gmail quota | Outbox keeps queued mails; retry capped | Low: one adapter interface | BUY (Gmail API now; a provider such as Resend/SES later) |
-| Database and hosting | No | Vercel/Supabase dashboards | Redeploy; plain SQL | Low (standard Postgres) | BUY (managed) |
+| Database and hosting | No | Vercel/Neon dashboards | Redeploy; plain SQL | Low (standard Postgres) | BUY (managed) |
 | LLM gateway (Portkey) | No | Vendor | Direct Gemini call keeps working | Low | BUY LATER (at production readiness, not in this build) |
 | Observability (LangFuse) | No | Vendor | audit_log + llm_calls cover V1 | Low | BUY LATER |
 | Excel parsing | No | n/a | File blocked loudly | Low | Library (SheetJS) |

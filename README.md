@@ -42,7 +42,7 @@ npm run evals:llm   # Reply Reader evals: need GEMINI_API_KEY and a second-provi
 - [ ] Components map matches what was built (docs/PROJECT_CONTEXT.md).
 
 ## Manual steps only the owner can do
-See docs/PROJECT_CONTEXT.md "Manual steps" and docs/DEPLOYMENT.md: make the GitHub repo visible to graders (it is PRIVATE now), create Supabase and Vercel projects and add env vars, set up the per-minute tick, add the Gemini key (and the checker key), and for real email only: Gmail OAuth.
+See docs/PROJECT_CONTEXT.md "Manual steps" and docs/DEPLOYMENT.md: make the GitHub repo visible to graders (it is PRIVATE now), (Neon database and Vercel project are already created) set up the per-minute pinger on cron-job.org, add the Gemini key (and the checker key), and for real email only: Gmail OAuth.
 
 ## Where things are
 AGENTS.md (rules for any coding session), CHANGELOG.md, docs/ (PROJECT_CONTEXT, ARCHITECTURE, GUARDRAILS, DEPLOYMENT, RUNBOOK, COST, decisions/), prompts/ (versioned LLM prompts), evals/ (eval table and harness), samples/.

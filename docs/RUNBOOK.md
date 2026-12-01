@@ -3,7 +3,7 @@
 Debug in this order:
 1. Recent code changes: `git log --oneline -20`, then the last CHANGELOG.md entries. Revert first, debug calmly after.
 2. The AI layer: Reply Reader errors in `llm_calls` (ok=false) and `audit_log`; a deprecated or renamed model id (`GEMINI_MODEL`); a bad key; the cost kill switch (/admin/cost).
-3. The database: connection errors, Supabase paused (free tier), storage limits.
+3. The database: connection errors, Neon compute suspended/over allowance (free tier), storage limits.
 4. Hosting: Vercel limits and deployment status; whether the per-minute tick is reaching `/api/tick`.
 5. External APIs: Gmail API (live mode) quota or OAuth expiry.
 
@@ -21,9 +21,9 @@ Debug in this order:
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | Replies pile up in "needs host review" with reason "reader unavailable" | Gemini key missing/expired, model id retired, or cost kill switch on | Check `llm_calls` errors; fix key/model in env; reply items can be re-processed from the dashboard once fixed. |
-| Nothing happens after the window time | The per-minute tick is not running (pg_cron job missing, wrong URL/secret) | Check `cron.job_run_details` in Supabase; test with `curl -X POST -H "x-tick-secret: ..." <app>/api/tick`. Use "Tick now" on the event page. |
+| Nothing happens after the window time | The per-minute pinger (cron-job.org) is not running or has the wrong URL/secret | Check the pinger's history; test with `curl -X POST -H "x-tick-secret: ..." <app>/api/tick`. Open the dashboard (it ticks every 20 s) or use "Tick now". |
 | Invites slow in live mode | Gmail per-user send limit (about 60 a minute) | Expected; outbox drains every tick. |
 | Upload rejected "EV-01 is still running" | Same event_id uploaded twice (O16) | Tick "replace the running event" on the upload form, or stop the old event first. |
-| App errors on first load against Supabase | Pooler string wrong, or tables not created | Check `DATABASE_URL`; run `src/lib/db/schema.ts (SCHEMA_SQL)`. |
-| Supabase project paused | Free-tier inactivity | Restore from the Supabase dashboard; the minute tick prevents it once running. |
+| App errors on first load against the database | Connection string wrong (use the pooled Neon string) | Check `DATABASE_URL`; run `src/lib/db/schema.ts (SCHEMA_SQL)`. |
+| First request after idle is slow | Neon compute resumes from suspend | Expected (about 1 s). |
 | Gmail refresh token stops working | OAuth app in Testing status may expire tokens (NOT verified yet) | Re-authorise; move the OAuth app to production status. |

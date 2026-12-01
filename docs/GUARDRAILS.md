@@ -23,7 +23,7 @@ Status values: present / weak / missing. "Planned (stage N)" counts as missing u
 | Capacity never exceeded | present (stage 2) | allocateSeats throws if seatsUsed > capacity; 500-case random property test; evals 11, 12 | Guests and plus-ones together. |
 | Idempotent sends | present (stage 3; double-tick test) | outbox.idempotency_key unique | (event, guest, type, sequence). |
 | Personal data apart, out of prompts | weak (stage 1 done: guests table holds no name/email, tested; reader part at stage 4) | guest_contacts table; reader receives reply text only | Delete guest personal data within 30 days of use (documented requirement, India DPDP as taught); purge job planned. |
-| Test and production data separate | weak: local/test use PGlite, prod uses its own Supabase project; but a smoke-test event remains in prod (stopped) | separate Supabase project/DB; dry_run flag on every outbox row | Local dev uses PGlite, never the production database. |
+| Test and production data separate | weak: local/test use PGlite, prod uses its own Neon project (empty until the first real upload) | separate Supabase project/DB; dry_run flag on every outbox row | Local dev uses PGlite, never the production database. |
 | Allergy handling | missing (stage 2, 4) | reader flags unclear allergy; review queue | A wrong allergy count is a safety risk: unclear mention flagged to host, never guessed. |
 | Friction where judgment matters | present (stage 5: ack tick, Hold, single event approve) | approve page | No select-all approve; open-escalation acknowledgement. |
 | Builder liability: requirements re-checked | planned | PROJECT_CONTEXT conflicts list | Requirements re-read against the case at each stage. |
