@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 
 interface Summary { eventName: string; eventId: string; capacity: number; hostEmail: string; catererEmail: string | null; gap: number; window: number; guests: number; vips: number; reservedSeats: number; openSeats: number }
-type Check = { valid: boolean; problems: string[]; warnings: string[]; summary?: Summary; summaries?: Summary[]; live?: { emailCount: number; firstAddresses: string[] } | null };
+type Check = { valid: boolean; problems: string[]; warnings: string[]; summary?: Summary; summaries?: Summary[]; live?: { emailCount: number; firstAddresses: string[]; blockedCount?: number; allowlistEmpty?: boolean } | null };
 
 const hhmm = (d: Date) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
 
@@ -14,7 +14,7 @@ export default function UploadForm({ live }: { live: boolean }) {
   const [cards, setCards] = useState<Summary[]>([]);
   const totalGuests = cards.reduce((n, c) => n + c.guests, 0);
   const [demo, setDemo] = useState(true); // P0.1: DEMO is the default; real email needs an explicit untick and a confirmation
-  const [liveInfo, setLiveInfo] = useState<{ emailCount: number; firstAddresses: string[] } | null>(null);
+  const [liveInfo, setLiveInfo] = useState<Check["live"]>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [hasFile, setHasFile] = useState(false);
   const clear = () => { if (fileRef.current) fileRef.current.value = ""; setHasFile(false); setProblems(null); setWarnings([]); setCard(null); setCards([]); };
@@ -68,7 +68,7 @@ export default function UploadForm({ live }: { live: boolean }) {
           <p className="small mute" style={{ marginBottom: 0 }}>If you start now: invitations at {hhmm(now)}, a reminder every {card.gap} min (at most two, only before the window closes), window closes at {hhmm(new Date(now.getTime() + card.window * 60_000))} ({card.window} min).</p>
         </div>
         ))}
-          <label className="inline"><input type="checkbox" required data-testid="confirm-live" /> I confirm: {liveInfo?.emailCount ?? totalGuests} real email{(liveInfo?.emailCount ?? totalGuests) === 1 ? "" : "s"} will be sent{liveInfo?.firstAddresses?.length ? <>, starting with <b>{liveInfo.firstAddresses.join(", ")}</b>{(liveInfo.emailCount > 3) ? ` and ${liveInfo.emailCount - 3} more` : ""}</> : ""}. They cannot be recalled.</label>
+          <label className="inline"><input type="checkbox" required data-testid="confirm-live" /> I confirm: {liveInfo?.emailCount ?? totalGuests} real email{(liveInfo?.emailCount ?? totalGuests) === 1 ? "" : "s"} will be sent{liveInfo?.firstAddresses?.length ? <>, starting with <b>{liveInfo.firstAddresses.join(", ")}</b>{(liveInfo.emailCount > 3) ? ` and ${liveInfo.emailCount - 3} more` : ""}</> : ""}. They cannot be recalled.{liveInfo?.allowlistEmpty ? <b> ALLOWED_RECIPIENTS is empty: nothing will be sent.</b> : liveInfo?.blockedCount ? <b> {liveInfo.blockedCount} of them are not on ALLOWED_RECIPIENTS and will be blocked.</b> : null}</label>
       </>)}
 
       <p style={{ marginBottom: 0 }}>

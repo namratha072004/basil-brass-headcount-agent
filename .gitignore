@@ -24,3 +24,9 @@ next-env.d.ts
 evals/out/
 .vercel
 .env*
+
+# never commit real-address spreadsheets or the owner test files
+test_files/
+**/test_files/
+*LIVE_TEST*
+*.private.xlsx

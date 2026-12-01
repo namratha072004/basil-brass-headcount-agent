@@ -2,6 +2,7 @@
 import type { Sql } from "../db/sql";
 import type { EmailAdapter } from "../email/adapter";
 import { RETRY_CAPS } from "../config";
+import { BLOCK_REASON, BLOCK_REASON_EMPTY, allowlist, isAllowed } from "../email/allowlist";
 import { audit } from "./audit";
 
 export type MailKind =
@@ -49,10 +50,12 @@ export interface FlushResult {
   sent: number;
   suppressed: number;
   failed: number;
+  blocked: number;
 }
 
 export async function flushOutbox(sql: Sql, adapters: { dry_run: EmailAdapter; live?: () => Promise<EmailAdapter> }, limit: number): Promise<FlushResult> {
-  const out: FlushResult = { sent: 0, suppressed: 0, failed: 0 };
+  const out: FlushResult = { sent: 0, suppressed: 0, failed: 0, blocked: 0 };
+  const allow = allowlist();
   // dry_run rows are never really sent, so two set-based statements replace one round trip per row.
   // The do-not-contact check still runs first (case rule 4).
   const gk = GUEST_KINDS.map((k) => `'${k}'`).join(",");
@@ -74,6 +77,18 @@ export async function flushOutbox(sql: Sql, adapters: { dry_run: EmailAdapter; l
       await sql.query("update outbox set status = 'suppressed', error = 'guest is on the do-not-contact list' where id = $1", [row.id]);
       await audit(sql, row.event_pk, "info", "mail_suppressed", `Suppressed at send time: ${row.kind}.`, { outboxId: row.id });
       out.suppressed++;
+      continue;
+    }
+    // Allowlist: in live mode a real send to an address that is not on the list is BLOCKED, recorded, and shown to the host.
+    if (!row.dry_run && !isAllowed(row.to_address, allow)) {
+      const why = allow.empty ? BLOCK_REASON_EMPTY : BLOCK_REASON;
+      await sql.query("update outbox set status = 'blocked', error = $2 where id = $1", [row.id, why]);
+      await audit(sql, row.event_pk, "warn", "mail_blocked", `${row.kind} was blocked: ${why}`, { outboxId: row.id });
+      if (row.event_pk) {
+        const open = await sql.query("select 1 from host_review_queue where event_pk = $1 and reason = 'email blocked' and status = 'open' limit 1", [row.event_pk]);
+        if (!open.length) await sql.query("insert into host_review_queue (event_pk, guest_pk, reason, detail) values ($1,$2,'email blocked',$3)", [row.event_pk, row.guest_pk, `${why} Blocked emails are listed as BLOCKED in the Emails tab.`]);
+      }
+      out.blocked++;
       continue;
     }
     let adapter: EmailAdapter;

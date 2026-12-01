@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db";
 import { emailMode, getAdapter } from "@/lib/email";
 import { handleUpload } from "@/lib/engine/upload";
 import { liveConfirmed, liveSummary } from "@/lib/engine/liveGuard";
+import { BLOCK_REASON_EMPTY } from "@/lib/email/allowlist";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -29,8 +30,9 @@ export async function POST(req: Request) {
     if (form.get("live") === "on" && form.get("demo") !== "on") {
       if (emailMode() !== "live") return reject(["Live email is switched off on this server (EMAIL_MODE is dry_run). Nothing was started. Upload again without live=on to run in demo mode."], 403);
       const sum = liveSummary(buf);
+      if (sum?.allowlistEmpty) return reject([BLOCK_REASON_EMPTY + " Nothing was started. Upload in demo mode, or set ALLOWED_RECIPIENTS."], 403, { status: "live_blocked" });
       if (sum && !liveConfirmed(sum, form.get("confirm_live")))
-        return reject([`Live mode would send ${sum.emailCount} real email${sum.emailCount === 1 ? "" : "s"} (first: ${sum.firstAddresses.join(", ")}). Nothing was sent. To go ahead, send confirm_live=${sum.emailCount}.`], 409, { status: "confirmation_required", emails: sum.emailCount, first_addresses: sum.firstAddresses });
+        return reject([`Live mode would send ${sum.emailCount} real email${sum.emailCount === 1 ? "" : "s"} (first: ${sum.firstAddresses.join(", ")})${sum.blockedCount ? `; ${sum.blockedCount} of them are not on ALLOWED_RECIPIENTS and would be blocked` : ""}. Nothing was sent. To go ahead, send confirm_live=${sum.emailCount}.`], 409, { status: "confirmation_required", emails: sum.emailCount, first_addresses: sum.firstAddresses });
       mode = "live";
       await getAdapter("live"); // fail loudly now if the Gmail keys are missing
     }

@@ -2,7 +2,10 @@
 // Additive only: never drop tables here. Safe to run on every start (IF NOT EXISTS).
 // Personal data (name, email) lives ONLY in guest_contacts and outbox/inbound_replies rows that must hold an address.
 /** Idempotent, additive changes for databases created by an earlier version. */
-export const MIGRATIONS = ["alter table events add column if not exists ref_code text", "alter table guests add column if not exists host_extra_allowed int not null default 0", "alter table guests add column if not exists host_extra_decided boolean not null default false"];
+export const MIGRATIONS = ["alter table events add column if not exists ref_code text", "alter table guests add column if not exists host_extra_allowed int not null default 0", "alter table guests add column if not exists host_extra_decided boolean not null default false",
+  "alter table outbox add column if not exists gmail_message_id text", "alter table outbox add column if not exists thread_id text",
+  "alter table inbound_replies add column if not exists thread_id text", "alter table inbound_replies add column if not exists in_reply_to text",
+  "do $$ begin if exists (select 1 from pg_constraint where conname = 'outbox_status_check' and pg_get_constraintdef(oid) not like '%blocked%') then alter table outbox drop constraint outbox_status_check; alter table outbox add constraint outbox_status_check check (status in ('queued','sent','failed','suppressed','blocked')); end if; end $$"];
 
 export const SCHEMA_SQL = `
 create table if not exists events (
@@ -69,6 +72,8 @@ create table if not exists inbound_replies (
   body text not null default '',
   received_at timestamptz not null,
   message_id text unique,
+  thread_id text,
+  in_reply_to text,
   kind text not null default 'reply' check (kind in ('reply','bounce','auto','unmatched','ambiguous','late','after_decline','multi')),
   processed boolean not null default false,
   parsed jsonb,
@@ -86,14 +91,16 @@ create table if not exists outbox (
   to_address text not null,
   subject text not null,
   body text not null,
-  status text not null default 'queued' check (status in ('queued','sent','failed','suppressed')),
+  status text not null default 'queued' check (status in ('queued','sent','failed','suppressed','blocked')),
   dry_run boolean not null default true,
   idempotency_key text not null unique,
   attempts int not null default 0,
   claimed_at timestamptz,
   error text,
   created_at timestamptz not null default now(),
-  sent_at timestamptz
+  sent_at timestamptz,
+  gmail_message_id text,
+  thread_id text
 );
 
 create table if not exists scheduled_actions (

@@ -17,6 +17,7 @@ import TimelineBar from "@/components/TimelineBar";
 import GuestTable, { type GuestRow } from "@/components/GuestTable";
 import CopyButton from "@/components/CopyButton";
 import SimulateForm from "@/components/SimulateForm";
+import MaskedText, { MaskedEmail } from "@/components/MaskedText";
 import AutoRefresh from "@/components/AutoRefresh";
 import { actualAction, closeNowAction, holdAction, resolveEscalationAction, resolveReviewAction, settingsAction, simulateAction, startApprovalAction, stopAction, tickAction, vipExtraAction } from "./actions";
 
@@ -194,7 +195,7 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
           {d.escalations.map((e: any) => { const mail = d.mailbox.find((x: any) => x.kind === "escalation" && x.subject.includes(`[${e.guest_id}]`)); return (
             <article className="card" key={e.id}><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><span className="chip danger"><i aria-hidden="true">!</i>ESCALATION</span><b>{e.guest_id}</b><span className="small mute">{fmt(e.opened_at)}</span>{e.resolved_at ? <span className="chip success"><i>✓</i>Seen</span> : <span className="chip warning">Open</span>}</div>
               <p>This VIP did not give a clear answer by the time the window closed. They are <b>not counted</b> in the headcount and their reserved seats were released to the waitlist. <b>What to do:</b> contact them yourself if you want to keep a seat.</p>
-              {mail && <details><summary>The email that went with it ({mail.status})</summary><b>{mail.subject}</b><pre>{mail.body}</pre></details>}
+              {mail && <details><summary>The email that went with it ({mail.status})</summary><b>{mail.subject}</b><MaskedText text={mail.body} /></details>}
               {e.resolved_at ? <p className="small mute">Noted: {e.note || "marked seen"}</p> : <form action={resolveEscalationAction} className="tools"><input type="hidden" name="token" value={token} /><input type="hidden" name="guest" value={e.guest_pk} /><label className="sr-only" htmlFor={`en-${e.id}`}>What you decided</label><input id={`en-${e.id}`} name="note" placeholder="What you decided (optional)" /><button className="sec">Mark seen</button></form>}
             </article>); })}
           {extraCards.map((g: any) => { const asked = Math.max(0, g.plus_ones - 1); const mail = d.mailbox.find((x: any) => x.kind === "host_decision" && x.subject.includes(`[${g.guest_id}]`)); return (
@@ -205,13 +206,13 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
                 <button name="choice" value="allow" data-testid={`allow-${g.guest_id}`}>Allow {asked} extra</button>
                 <button name="choice" value="keep" className="sec">Keep VIP + 1</button>
                 <span className="small mute">Allowing needs open seats in the venue. We email you this decision too.</span></form>}
-              {mail && <details><summary>The email we sent you about it ({mail.status})</summary><b>{mail.subject}</b><pre>{mail.body}</pre></details>}
+              {mail && <details><summary>The email we sent you about it ({mail.status})</summary><b>{mail.subject}</b><MaskedText text={mail.body} /></details>}
             </article>); })}
           {d.review.map((r: any) => <article className="card" key={r.id}><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><span className="chip warning"><i aria-hidden="true">?</i>Needs review</span>{r.guest_id && <b>{r.guest_id}</b>}<span className="small mute">{fmt(r.created_at)}</span>{r.status === "resolved" && <span className="chip success"><i>✓</i>Seen</span>}</div>
             <p><b>{r.reason}.</b> {r.detail}</p>{r.reply_id && r.guest_id && <p><a href={`/e/${token}/g/${r.guest_id}`}>See the reply and what was understood</a></p>}
             {r.status === "open" ? <form action={resolveReviewAction} className="tools"><input type="hidden" name="token" value={token} /><input type="hidden" name="id" value={r.id} /><label className="sr-only" htmlFor={`rv-${r.id}`}>Your decision</label><input id={`rv-${r.id}`} name="resolution" placeholder="Your decision (optional)" /><button className="sec">Mark seen</button></form> : <p className="small mute">Noted: {r.resolution}</p>}</article>)}
           {d.late.length > 0 && <article className="card"><h3>Replies not counted (late, or from guests who already declined)</h3><ul>{d.late.map((r: any) => <li key={r.id}><b>{r.guest_id}</b> <span className="chip neutral">{r.kind}</span> <span className="small mute">{fmt(r.received_at)}</span><br /><span className="small">{String(r.body).slice(0, 220)}</span></li>)}</ul></article>}
-          <article className="card"><h3>Emails to the host (read-only copies)</h3>{hostMails.length === 0 ? <p className="mute">None yet. The Final headcount and any ESCALATION are sent when the window closes.</p> : hostMails.map((x: any) => <details key={x.id}><summary><b>{x.subject}</b> <span className="chip neutral">{mailChip(x)}</span> <span className="chip info">{x.status}</span> <span className="small mute">{fmt(x.created_at)}</span></summary><pre>{linkify(x.body)}</pre></details>)}</article>
+          <article className="card"><h3>Emails to the host (read-only copies)</h3>{hostMails.length === 0 ? <p className="mute">None yet. The Final headcount and any ESCALATION are sent when the window closes.</p> : hostMails.map((x: any) => <details key={x.id}><summary><b>{x.subject}</b> <span className="chip neutral">{mailChip(x)}</span> <span className="chip info">{x.status}</span> <span className="small mute">{fmt(x.created_at)}</span></summary><MaskedText text={x.body} /></details>)}</article>
         </section>
       )}
 
@@ -225,8 +226,8 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
                 {list.length === 0 ? <p className="mute" style={{ padding: 16 }}>No emails yet.</p> : list.slice().reverse().map((x: any) => <a key={x.id} href={`/e/${token}?tab=emails&m=${x.id}`} aria-current={sel?.id === x.id ? "true" : undefined} style={{ display: "block", padding: "9px 14px", borderBottom: "1px solid var(--line)", textDecoration: "none", color: "inherit", background: sel?.id === x.id ? "var(--brass-100)" : undefined }}><span className="chip neutral">{mailChip(x)}</span> <span className="small mute">{fmtTime(x.created_at)}</span><div className="small" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.subject}</div><div className="small mute">{x.guest_id ? x.guest_id : x.kind === "caterer" ? "caterer" : "host"} · {x.status}</div></a>)}
               </div>
               <div className="card" style={{ margin: 0 }}>{sel ? <>
-                <p className="small mute" style={{ margin: 0 }}>From the agency Gmail · To {sel.to_address} · {fmt(sel.created_at)} · <span className="chip info">{sel.status}</span> <span className="chip neutral">{mailChip(sel)}</span></p>
-                <h3 style={{ marginTop: 8 }}>{sel.subject}</h3><pre>{linkify(sel.body)}</pre></> : <p className="mute">Select an email.</p>}</div>
+                <p className="small mute" style={{ margin: 0 }}>From the agency Gmail · To <MaskedEmail address={sel.to_address} /> · {fmt(sel.created_at)} · <span className="chip info">{sel.status}</span> <span className="chip neutral">{mailChip(sel)}</span></p>
+                <h3 style={{ marginTop: 8 }}>{sel.subject}</h3><MaskedText text={sel.body} /></> : <p className="mute">Select an email.</p>}</div>
             </div>
             {dry && running && <div className="card"><h2>Simulate guest reply</h2><p className="small mute">Test mode. Not part of the case. The system processes it like a real reply.</p><SimulateForm token={token} action={simulateAction} guests={d.rows.map((g: any) => ({ pk: g.id, label: `${g.guest_id} · ${g.name}${g.vip ? " (VIP)" : ""}` }))} /></div>}
           </section>);
