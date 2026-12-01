@@ -109,7 +109,7 @@ INVALID = [("invalid_01_missing_guests_sheet.xlsx", '"Guests" is missing'), ("in
            ("invalid_04_one_guest_has_no_email.xlsx", "G002 (row 3): email is missing"), ("invalid_05_host_email_empty.xlsx", "host_email is empty"), ("invalid_06_duplicate_guest_id_and_email.xlsx", "duplicate guest_id"),
            ("invalid_07_vip_value_is_maybe.xlsx", 'vip "Maybe"'), ("invalid_08_capacity_is_text.xlsx", "venue_capacity"), ("invalid_09_capacity_is_zero.xlsx", "venue_capacity"),
            ("invalid_10_window_shorter_than_gap.xlsx", "shorter than the reminder gap"), ("invalid_11_capacity_smaller_than_2_seats_per_vip.xlsx", "capacity is smaller than two seats per VIP"),
-           ("invalid_12_guest_email_not_an_email.xlsx", "not a valid email"), ("invalid_13_two_event_rows.xlsx", "exactly one"), ("invalid_14_not_an_excel_file.xlsx", "")]
+           ("invalid_12_guest_email_not_an_email.xlsx", "not a valid email"), ("invalid_13_two_event_rows.xlsx", "event_id column"), ("invalid_14_not_an_excel_file.xlsx", "")]
 for i, (f, needle) in enumerate(INVALID, 1):
     s, j = upload(f); errs = " | ".join(j.get("errors", []))
     ok = (not j.get("ok")) and s in (400, 422) and not j.get("path") and (needle in errs)

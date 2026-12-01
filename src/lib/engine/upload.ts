@@ -17,6 +17,8 @@ export interface UploadResult {
   eventPk?: string;
   eventId?: string;
   dashboardUrl?: string;
+  /** Every event the file started (a file may hold several). eventPk/eventId/dashboardUrl above are the first. */
+  events?: { eventId: string; eventPk: string; dashboardUrl: string }[];
 }
 
 function rawEventId(buf: Buffer): string {
@@ -34,7 +36,7 @@ export async function handleUpload(
   const result: IntakeResult = validateIntake(parseWorkbook(file));
   const dry = opts.emailMode === "dry_run";
 
-  if (!result.ok || !result.event || !result.guests) {
+  if (!result.ok || !result.event || !result.guests || !result.plans) {
     // Loud: audit + screen (caller) + email to the host if we have a valid host address. Nothing to any guest.
     await audit(sql, null, "error", "bad_file", `Upload rejected: ${result.errors.join(" | ")}`);
     let hostNotified = false;
@@ -50,15 +52,20 @@ export async function handleUpload(
     return { ok: false, errors: result.errors, warnings: result.warnings, hostNotified };
   }
 
-  const created = await createEvent(sql, result.event, result.guests, { now: opts.now, emailMode: opts.emailMode, warnings: result.warnings });
+  const started: { eventId: string; eventPk: string; dashboardUrl: string }[] = [];
+  for (const plan of result.plans ?? [{ event: result.event, guests: result.guests }]) {
+  const created = await createEvent(sql, plan.event, plan.guests, { now: opts.now, emailMode: opts.emailMode, warnings: result.warnings });
   // Every guest is emailed ONCE at the start (case rule 2). Queued first, then drained (live drains over a few ticks).
   const guestRows = await sql.query<any>("select g.id, c.name, c.email from guests g join guest_contacts c on c.guest_pk = g.id where g.event_pk = $1 order by g.position", [created.pk]);
   // One set-based insert (same idempotency key as queueMail: event, guest, kind, sequence). Nobody is on a do-not-contact list at the start.
-  const ev = result.event;
+  const ev = plan.event;
   await bulkInsert(sql, "outbox", ["event_pk", "guest_pk", "kind", "sequence", "to_address", "subject", "body", "dry_run", "idempotency_key"],
     guestRows.map((g: any) => { const m = T.invite({ eventId: ev.eventId, eventName: ev.eventName, guestName: g.name }); return [created.pk, g.id, "invite", 1, g.email, T.withRef(m.subject, created.refCode), m.body, dry, `${created.pk}:${g.id}:invite:1`]; }),
     "on conflict (idempotency_key) do nothing");
   // demo: one set-based statement marks them all sent. live: send the first batch now (Gmail allows about 60 a minute); ticks drain the rest.
   await flushOutbox(sql, { dry_run: dryRunAdapter, live: opts.live }, dry ? 500 : 30);
-  return { ok: true, errors: [], warnings: result.warnings, hostNotified: false, eventPk: created.pk, eventId: result.event.eventId, dashboardUrl: `${baseUrl()}/e/${created.dashboardToken}` };
+  started.push({ eventId: plan.event.eventId, eventPk: created.pk, dashboardUrl: `${baseUrl()}/e/${created.dashboardToken}` });
+  }
+  const first = started[0]!;
+  return { ok: true, errors: [], warnings: result.warnings, hostNotified: false, eventPk: first.eventPk, eventId: first.eventId, dashboardUrl: first.dashboardUrl, events: started };
 }

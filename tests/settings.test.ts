@@ -56,3 +56,22 @@ describe("host changes the rules while the window is open", () => {
     expect(r.ok).toBe(false);
   });
 });
+
+describe("a two-event file starts both events, each with only its own guests", () => {
+  it("2 events, 3 + 2 guests => 5 invites, none crossing over", async () => {
+    const { createTestDb } = await import("../src/lib/db");
+    const { handleUpload } = await import("../src/lib/engine/upload");
+    const { makeWorkbook, GUEST_HEADER } = await import("./helpers");
+    const sql = await createTestDb();
+    const r = await handleUpload(sql, makeWorkbook({ guestHeader: [...GUEST_HEADER, "event_id"],
+      guests: [["G001", "A1", "a1@x.com", "No", "EV-A"], ["G002", "A2", "a2@x.com", "No", "EV-A"], ["G003", "A3", "a3@x.com", "No", "EV-A"], ["G001", "B1", "b1@x.com", "No", "EV-B"], ["G002", "B2", "b2@x.com", "No", "EV-B"]],
+      event: [["EV-A", "Dinner A", 8, "host@example.com", 15, 45], ["EV-B", "Lunch B", 10, "host@example.com", 20, 60]] }), { now: new Date(), emailMode: "dry_run" });
+    expect(r.ok).toBe(true); expect(r.events).toHaveLength(2);
+    const ev = await sql.query<any>("select id, event_id, venue_capacity, reminder_gap_minutes from events order by event_id");
+    expect(ev.map((e: any) => [e.event_id, e.venue_capacity, e.reminder_gap_minutes])).toEqual([["EV-A", 8, 15], ["EV-B", 10, 20]]);
+    const per = await sql.query<any>("select e.event_id, count(*)::int as n from outbox o join events e on e.id = o.event_pk where o.kind='invite' group by 1 order by 1");
+    expect(per.map((x: any) => [x.event_id, x.n])).toEqual([["EV-A", 3], ["EV-B", 2]]);
+    const subj = await sql.query<any>("select subject, to_address from outbox where kind='invite' and to_address like 'b%'");
+    expect(subj.every((m: any) => m.subject.startsWith("[EV-B]"))).toBe(true);
+  });
+});

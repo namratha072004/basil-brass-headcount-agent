@@ -19,7 +19,7 @@ export default function Root({ children }: { children: ReactNode }) {
         <header className="top">
           <a href="/" className="brand">Basil &amp; Brass<small>RSVP to headcount</small></a>
           <ModeBadge mode={emailMode()} />
-          <nav aria-label="Main"><a href="/">Events</a><a href="/design">Design</a><a href="/admin/cost">AI cost</a></nav>
+          <nav aria-label="Main"><a href="/#start">New event</a><a href="/events">Events</a></nav>
         </header>
         <main id="main">{children}</main>
       </body>

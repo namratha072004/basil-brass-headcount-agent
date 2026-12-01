@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { parseWorkbook, validateIntake } from "../src/lib/intake/validate";
-import { makeWorkbook } from "./helpers";
+import { GUEST_HEADER, makeWorkbook } from "./helpers";
 
 const run = (b: Buffer) => validateIntake(parseWorkbook(b));
 const errs = (b: Buffer) => run(b).errors.join(" | ");
@@ -114,5 +114,30 @@ describe("intake validation (case rule 13, O2, O4, O13)", () => {
     const ok = run(makeWorkbook({ eventHeader: hdr, event: [["EV-01", "D", 60, "h@x.com", 15, 45, "cat@x.com"]] }));
     expect(ok.event?.catererEmail).toBe("cat@x.com");
     expect(errs(makeWorkbook({ eventHeader: hdr, event: [["EV-01", "D", 60, "h@x.com", 15, 45, "nope"]] }))).toContain("caterer_email");
+  });
+});
+
+describe("a file may hold several events", () => {
+  const two = [["EV-A", "Dinner A", 8, "host@example.com", 15, 45], ["EV-B", "Lunch B", 10, "host@example.com", 20, 60]];
+  it("two events + guests with event_id => both accepted, guests split correctly", () => {
+    const r = run(makeWorkbook({ guestHeader: [...GUEST_HEADER, "event_id"], guests: [["G001", "A One", "a1@x.com", "Yes", "EV-A"], ["G002", "A Two", "a2@x.com", "No", "EV-A"], ["G001", "B One", "b1@x.com", "No", "EV-B"]], event: two }));
+    expect(r.ok).toBe(true);
+    expect(r.plans?.map((p) => [p.event.eventId, p.guests.length])).toEqual([["EV-A", 2], ["EV-B", 1]]);
+  });
+  it("two events but no event_id column => rejected, says why", () => {
+    const r = run(makeWorkbook({ event: two }));
+    expect(r.ok).toBe(false);
+    expect(r.errors.join(" ")).toMatch(/event_id column/);
+  });
+  it("a guest pointing at an unknown event, an event with no guests and a repeated event_id are each reported", () => {
+    const r = run(makeWorkbook({ guestHeader: [...GUEST_HEADER, "event_id"], guests: [["G001", "A One", "a1@x.com", "No", "EV-Z"]], event: two }));
+    expect(r.ok).toBe(false);
+    const t = r.errors.join(" | ");
+    expect(t).toMatch(/event_id "EV-Z" is not on the Event sheet/); expect(t).toMatch(/Event EV-A: no guests/);
+    expect(run(makeWorkbook({ event: [two[0]!, two[0]!] })).errors.join(" ")).toMatch(/appears more than once/);
+  });
+  it("one bad event stops the whole file (nothing starts)", () => {
+    const r = run(makeWorkbook({ guestHeader: [...GUEST_HEADER, "event_id"], guests: [["G001", "A", "a@x.com", "Yes", "EV-A"], ["G002", "B", "b@x.com", "No", "EV-B"]], event: [["EV-A", "A", 1, "host@example.com", 15, 45], two[1]!] }));
+    expect(r.ok).toBe(false); expect(r.errors.join(" ")).toMatch(/Event EV-A: capacity is smaller/);
   });
 });

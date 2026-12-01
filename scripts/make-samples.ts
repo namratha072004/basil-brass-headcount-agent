@@ -27,6 +27,11 @@ const files: Record<string, Buffer> = {
   "valid_04_boundary_capacity_exactly_2_seats_per_vip.xlsx": book({ guests: guests(5, [1, 2, 3]), event: E("EV-V04", "Boundary: capacity = 2 x VIPs", 6, H, 15, 45) }),
   "valid_05_boundary_120_guests_window_120.xlsx": book({ guests: guests(120, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), event: E("EV-V05", "Boundary: 120 guests, 120 minute window", 100, H, 30, 120) }),
   "valid_06_window_over_120_minutes_warning_only.xlsx": book({ guests: guests(6, [1]), event: E("EV-V06", "Warning case: window 180 minutes", 20, H, 30, 180) }),
+  "valid_08_two_events_in_one_file.xlsx": book({
+    guestHead: [...GH, "event_id"],
+    guests: [...guests(4, [1]).map((g) => [...g, "EV-M01"]), ...guests(3).map((g, i) => [`G${String(i + 1).padStart(3, "0")}`, g[1]!, `other${i + 1}@example.com`, "No", "EV-M02"])],
+    event: { head: EH, rows: [["EV-M01", "Launch Dinner", 8, H, 15, 45], ["EV-M02", "Partner Lunch", 10, H, 20, 60]] },
+  }),
   "valid_07_vip_values_mixed_case_and_blank.xlsx": book({ guests: [["G001", "Neha Joshi", "guest1@example.com", "yes"], ["G002", "Raj Mehta", "guest2@example.com", "NO"], ["G003", "Asha Rao", "guest3@example.com", ""], ["G004", "Kabir Shah", "guest4@example.com", "YES"]], event: E("EV-V07", "VIP column variants", 12, H, 15, 45) }),
   // ---------- INVALID: must be REJECTED, host told, nothing sent to any guest ----------
   "invalid_01_missing_guests_sheet.xlsx": book({ guests: null, event: E("EV-X01", "Missing Guests sheet", 10, H, 15, 45) }),

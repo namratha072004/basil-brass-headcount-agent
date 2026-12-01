@@ -9,10 +9,8 @@ export async function POST(req: Request) {
   const form = await req.formData(); const file = form.get("file");
   if (!(file instanceof File) || file.size === 0) return NextResponse.json({ valid: false, problems: ["No file was uploaded."], warnings: [] }, { status: 400 });
   const r = validateIntake(parseWorkbook(Buffer.from(await file.arrayBuffer())));
-  if (!r.ok || !r.event || !r.guests) return NextResponse.json({ valid: false, problems: r.errors, warnings: r.warnings }, { status: 422 });
-  const vips = r.guests.filter((g) => g.vip).length; const reserved = Math.min(r.event.venueCapacity, vips * VIP_SEATS_RESERVED);
-  return NextResponse.json({
-    valid: true, problems: [], warnings: r.warnings,
-    summary: { eventName: r.event.eventName, eventId: r.event.eventId, capacity: r.event.venueCapacity, hostEmail: r.event.hostEmail, catererEmail: r.event.catererEmail, gap: r.event.reminderGapMinutes, window: r.event.rsvpWindowMinutes, guests: r.guests.length, vips, reservedSeats: reserved, openSeats: r.event.venueCapacity - reserved },
-  });
+  if (!r.ok || !r.plans) return NextResponse.json({ valid: false, problems: r.errors, warnings: r.warnings }, { status: 422 });
+  const summaries = r.plans.map(({ event: e, guests }) => { const vips = guests.filter((g) => g.vip).length; const reserved = Math.min(e.venueCapacity, vips * VIP_SEATS_RESERVED);
+    return { eventName: e.eventName, eventId: e.eventId, capacity: e.venueCapacity, hostEmail: e.hostEmail, catererEmail: e.catererEmail, gap: e.reminderGapMinutes, window: e.rsvpWindowMinutes, guests: guests.length, vips, reservedSeats: reserved, openSeats: e.venueCapacity - reserved }; });
+  return NextResponse.json({ valid: true, problems: [], warnings: r.warnings, summary: summaries[0], summaries });
 }

@@ -11,7 +11,7 @@ const MAX_BYTES = 5_000_000;
 /**
  * POST /api/events  (multipart/form-data, the Excel file in the field "file"). The upload IS the trigger (D10).
  * Optional field "demo=on": run in dry_run (no real email) even when the server default is live.
- * 200: { event_id, event_url, status: "started", problems: [], warnings: [] }
+ * 200: { event_id, event_url, status: "started", problems: [], warnings: [], events: [...] }  (a file may hold several events; event_id/event_url are the first, `events` lists all)
  * 422: { event_id, event_url: null, status: "rejected", problems: [every problem], ... }  and NOTHING was sent to any guest.
  */
 export async function POST(req: Request) {
@@ -30,12 +30,12 @@ export async function POST(req: Request) {
     // remember THIS browser's events (so the home page can list only the host's own events, never other people's links)
     const jar = await cookies();
     let mine: string[] = []; try { mine = JSON.parse(jar.get("my_events")?.value ?? "[]"); } catch { mine = []; }
-    const tok = new URL(r.dashboardUrl!).pathname.split("/").pop()!;
+    const toks = (r.events ?? []).map((e) => new URL(e.dashboardUrl).pathname.split("/").pop()!);
     const res = NextResponse.json({
       event_id: r.eventId, event_url: r.dashboardUrl, status: "started", problems: [], warnings: r.warnings, mode,
-      ok: true, errors: [], hostNotified: false, eventPk: r.eventPk, dashboardUrl: r.dashboardUrl, path: new URL(r.dashboardUrl!).pathname,
+      ok: true, errors: [], hostNotified: false, events: (r.events ?? []).map((e) => ({ event_id: e.eventId, event_url: e.dashboardUrl, path: new URL(e.dashboardUrl).pathname })), eventPk: r.eventPk, dashboardUrl: r.dashboardUrl, path: new URL(r.dashboardUrl!).pathname,
     });
-    res.cookies.set("my_events", JSON.stringify([tok, ...mine.filter((x) => x !== tok)].slice(0, 12)), { path: "/", maxAge: 31536000, sameSite: "lax" });
+    res.cookies.set("my_events", JSON.stringify([...toks, ...mine.filter((x) => !toks.includes(x))].slice(0, 40)), { path: "/", maxAge: 31536000, sameSite: "lax" });
     return res;
   } catch (e: any) {
     console.error("upload failed", e);

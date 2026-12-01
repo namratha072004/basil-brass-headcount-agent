@@ -15,12 +15,23 @@ async function axe(page: Page, name: string) {
 
 test.describe.serial("screens", () => {
   let board = "";
-  test("S0 landing: hero first, then Let's get started leads to the upload", async ({ page }, info) => {
+  test("S0 landing: greeting, then how it works, then the upload", async ({ page }, info) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: /right headcount/ })).toBeVisible();
+    await expect(page.getByText(/Good (morning|afternoon|evening)/)).toBeVisible();
     await shot(page, "S0-landing", info.project.name); await axe(page, "S0-landing");
     await page.getByRole("link", { name: "Let's get started" }).click();
-    await expect(page.getByTestId("event-file")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "How it works" })).toBeInViewport();
+    await shot(page, "S0-how", info.project.name); await axe(page, "S0-how");
+    await page.getByRole("link", { name: "Upload your file" }).click();
+    await expect(page.getByTestId("event-file")).toBeInViewport();
+    await expect(page.getByRole("link", { name: "AI cost" })).toHaveCount(0); await expect(page.getByRole("link", { name: "Design" })).toHaveCount(0);
+  });
+  test("S0b two events in one file start both", async ({ page }) => {
+    await page.goto("/"); await page.getByLabel(/Demo mode/).check();
+    await page.getByTestId("event-file").setInputFiles(path.join(SAMPLES, "valid_08_two_events_in_one_file.xlsx"));
+    await page.getByTestId("upload-submit").click(); await page.waitForURL(/\/events/);
+    await expect(page.getByRole("heading", { name: "Launch Dinner" })).toBeVisible(); await expect(page.getByRole("heading", { name: "Partner Lunch" })).toBeVisible();
   });
   test("S1 upload: invalid file shows every problem and nothing starts", async ({ page }, info) => {
     await page.goto("/");
@@ -89,6 +100,6 @@ test.describe.serial("screens", () => {
   test("S7 cost, design gallery, home with events", async ({ page }, info) => {
     await page.goto("/admin/cost"); await shot(page, "S7-cost", info.project.name); await axe(page, "S7-cost");
     await page.goto("/design"); await shot(page, "design", info.project.name); await axe(page, "design");
-    await page.goto("/"); await expect(page.getByText("Your events")).toBeVisible(); await shot(page, "S1-home", info.project.name); await axe(page, "S1-home");
+    await page.goto("/events"); await expect(page.getByRole("heading", { name: "Your events" })).toBeVisible(); await shot(page, "S1-events", info.project.name); await axe(page, "S1-events");
   });
 });
