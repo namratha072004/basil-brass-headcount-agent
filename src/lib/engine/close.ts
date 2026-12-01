@@ -44,8 +44,13 @@ export async function closeEvent(sql: Sql, eventPk: string, realNow: Date): Prom
     const notes: string[] = [];
     for (const f of tally.vipExtraFlags) notes.push(`${f.guestId} is a VIP who named ${f.extra} more plus-one(s) than the one seat we hold. Only the VIP and one plus-one are counted. The extra guest(s) are your call.`);
     for (const id of escalated) notes.push(`${id} is a VIP with no clear answer: not counted (see the separate ESCALATION email).`);
-    const open = await tx.query<any>("select reason, count(*)::int as n from host_review_queue where event_pk = $1 and status = 'open' group by reason", [eventPk]);
-    for (const o of open) notes.push(`${o.n} item(s) need your review: ${o.reason}.`);
+    const open = await tx.query<any>("select q.reason, count(*)::int as n, string_agg(distinct g.guest_id, ', ') as who from host_review_queue q left join guests g on g.id = q.guest_pk where q.event_pk = $1 and q.status = 'open' group by q.reason", [eventPk]);
+    for (const o of open) notes.push(`${o.n} item(s) need your review: ${o.reason}${o.who ? ` (${o.who})` : ""}. Details are on the Host alerts tab.`);
+    // An allergy given for a person who has no seat is not in the counts above: say so instead of dropping it.
+    for (const r of rows) {
+      const unseated = ((r.people ?? []) as any[]).slice(r.seats_given).filter((x) => x?.allergy).map((x) => x.allergy);
+      if (r.reply_status === "coming" && unseated.length) notes.push(`${r.guest_id}: an allergy or requirement (${unseated.join(", ")}) was given for a person who has no seat, so it is not in the counts. Check with the guest.`);
+    }
     const wait = rows.filter((r) => r.seat_status === "WAITLISTED").length;
     if (wait) notes.push(`${wait} guest(s) remain waitlisted.`);
 

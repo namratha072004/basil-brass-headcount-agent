@@ -189,7 +189,12 @@ async function applyParsed(sql: Sql, event: any, guest: any, rep: any, p: Parsed
       if (p.attendance === "coming") {
         await tx.query("update guests set reply_status='coming', plus_ones=$2, plus_ones_stated=$3, people=$4::jsonb, reply_time=$5 where id=$1", [guest.id, plus, p.plus_ones !== null, JSON.stringify(people), rep.received_at]);
         await stopReminders();
-        if (p.allergy_unclear) await flag("allergy unclear", "An allergy was mentioned but not clearly. Please check with the guest. Not guessed.");
+        // Health safety net (code, not AI): an allergy or intolerance must never vanish silently.
+        const text = cleanReplyText(rep.body);
+        const mentions = /\b(allerg\w*|intoleran\w*|lactose|gluten|dairy|nuts?|peanuts?|shellfish|celiac|coeliac)\b/i.test(text);
+        const excerpt = text.replace(/\s+/g, " ").slice(0, 240);
+        if (p.allergy_unclear) await flag("allergy unclear", `An allergy was mentioned but not clearly. The guest wrote: "${excerpt}". Please check with the guest. Not guessed.`);
+        else if (mentions && !people.some((x) => x.allergy)) await flag("allergy mentioned, not matched", `The guest wrote: "${excerpt}". We could not tell who it applies to. Please check with the guest. Not guessed.`);
         outcome = "coming";
       } else if (p.attendance === "declined" || p.attendance === "opted_out") {
         await tx.query("update guests set reply_status=$2 where id=$1", [guest.id, p.attendance]);

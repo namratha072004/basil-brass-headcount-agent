@@ -53,3 +53,22 @@ describe("reminders: never two at once, always a full gap apart", () => {
     expect((await w.sql.query<any>("select status from events"))[0].status).toBe("closed");
   });
 });
+
+describe("an allergy never vanishes silently", () => {
+  const reply1 = "yes i will come, i will bring 2 people two are veg and me non veg, one person is lactose intolerant";
+  it("reader returns no allergy but the reply mentions one => host review item, and the Final headcount email names it", async () => {
+    const w = await setup({ guests: [G(1, "Yes")], event: ev(8), replies: { [reply1]: P({ attendance: "coming", plus_ones: 2, people: [{ diet: "non_veg", allergy: null }, { diet: "veg", allergy: null }, { diet: "veg", allergy: null }] }) } });
+    await reply(w, "g1@x.com", reply1, 1);
+    const q = await w.sql.query<any>("select reason, detail from host_review_queue");
+    expect(q.map((x: any) => x.reason)).toEqual(["allergy mentioned, not matched"]); expect(q[0].detail).toMatch(/lactose intolerant/);
+    await at(w, 50);
+    const f = (await w.sql.query<any>("select body from outbox where kind='final_headcount'"))[0];
+    expect(f.body).toMatch(/allergy mentioned, not matched \(G001\)/);
+  });
+  it("an allergy on a person without a seat is named in the Final headcount notes", async () => {
+    const w = await setup({ guests: [G(1, "Yes")], event: ev(8), replies: { x: P({ attendance: "coming", plus_ones: 2, people: [{ diet: "non_veg", allergy: null }, { diet: "veg", allergy: null }, { diet: "veg", allergy: "lactose intolerance" }] }) } });
+    await reply(w, "g1@x.com", "x", 1); await at(w, 50);
+    const f = (await w.sql.query<any>("select body from outbox where kind='final_headcount'"))[0];
+    expect(f.body).toMatch(/G001: an allergy or requirement \(lactose intolerance\) was given for a person who has no seat/);
+  });
+});
