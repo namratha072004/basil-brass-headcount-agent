@@ -120,3 +120,5 @@ CHANGELOG.md, docs/decisions/, docs/GUARDRAILS.md, docs/DEPLOYMENT.md, docs/RUNB
 - Decisions: allowlist blocks (never silently drops) and alerts the host; reply matching by Gmail thread first; one file is one event (several events = several uploads); greeting page first; repo public.
 - Not done: host Fix on a misread reply, reader evals against a second provider, COST.md from real logged runs, 30-day data-deletion job.
 - Owner decision (final): live is the default (the professor's AI tester cannot tick Demo); the allowlist ALLOWED_RECIPIENTS must be set in Vercel or live mode sends nothing; `*` opens it for every address.
+- Open decision O18 (exploratory testing): more than 10 plus-ones in one reply goes to host review (constant MAX_PLAUSIBLE_PLUS_ONES in src/lib/config.ts).
+- Screens added after comparing with a friend's app (ideas only, own design): System health, Needs attention, All events table, Excel download.

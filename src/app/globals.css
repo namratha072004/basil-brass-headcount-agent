@@ -147,3 +147,11 @@ html { scroll-behavior: smooth; } @media (prefers-reduced-motion: reduce) { html
 .stepper li.active { color: var(--ink); border-color: var(--brass-500); background: var(--brass-100); } .stepper li.active i { background: var(--brass-500); color: var(--ink); border-color: var(--brass-500); }
 .stepper li.done { color: var(--basil-700); border-color: #B7D2C0; background: var(--basil-100); } .stepper li.done i { background: var(--basil-700); color: var(--white); border-color: var(--basil-700); }
 .stepper li.error { color: var(--danger); border-color: #E3B3AA; background: #F8E6E2; } .stepper li.error i { background: var(--danger); color: var(--white); border-color: var(--danger); }
+/* status strip + health */
+.strip { display: flex; gap: 12px; font-size: 13px; text-decoration: none; color: var(--white); opacity: .95; flex-wrap: wrap; } .strip:hover { color: var(--white); text-decoration: underline; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; background: #9AA39D; vertical-align: 0; box-shadow: 0 0 0 1px rgba(255,255,255,.5); }
+.dot.ok { background: #5BD18A; } .dot.warn { background: #F2C14E; } .dot.bad { background: #F0725E; }
+.hgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; } .hgrid .card { margin: 0; }
+.kv { display: grid; grid-template-columns: 1fr auto; gap: 6px 14px; margin: 0; } .kv dt { color: var(--mute); } .kv dd { margin: 0; font-weight: 600; text-align: right; }
+.table-filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; } .table-filters a { padding: 5px 14px; border-radius: 99px; border: 1px solid var(--line); text-decoration: none; background: var(--white); color: var(--mute); font-weight: 600; font-size: 14px; } .table-filters a[aria-current=page] { background: var(--basil-700); color: var(--white); border-color: var(--basil-700); }
+.dropzone { border: 2px dashed var(--line); border-radius: var(--radius); padding: 14px; background: var(--paper); } .dropzone.over { border-color: var(--brass-500); background: var(--brass-100); }

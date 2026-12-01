@@ -2,9 +2,10 @@ import { getDb } from "@/lib/db";
 import { eventByToken } from "@/lib/engine/host";
 import { loadDashboard } from "@/lib/engine/dashboard";
 import { decisionLabel, reasonFor } from "@/lib/logic/reason";
+import { csvSafe } from "@/lib/logic/csv";
 
 export const dynamic = "force-dynamic";
-const q = (v: unknown) => { const s = String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+const q = csvSafe;
 const DIET: Record<string, string> = { veg: "Veg", non_veg: "Non-veg", jain: "Jain", not_stated: "Not stated" };
 
 /** Per-guest report as CSV. No email addresses. */

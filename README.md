@@ -29,14 +29,17 @@ npm run dev          # http://localhost:3000, demo mode, on-disk PGlite database
 Automated upload: `POST /api/events` (multipart field `file`) returns `{event_id, event_url, status: "started"|"rejected", problems}`, HTTP 422 on a bad file. The server's mode applies (live in production); `demo=on` sends nothing.
 
 ## Run the checks
+Test types follow Atlassian's guide; see `docs/TEST_STRATEGY.md` for the full map and `docs/EXPLORATORY_TESTING.md` for the manual session.
 ```
-npm test                 # unit and scenario tests (PGlite, no network)
-npm run evals            # the 37-case deterministic table, prints the report card
+npm test                 # unit + integration + performance + security tests (PGlite, no network)
+npm run evals            # the 37-case functional table, prints the report card
+npm run test:all         # typecheck + unit + evals (what CI gates on)
 npm run evals:llm        # Reply Reader cases (needs keys)
-npx playwright test      # screens at desktop and phone width + axe (needs a running app: UI_BASE_URL)
+UI_BASE_URL=http://localhost:3000 npx playwright test   # end-to-end at desktop and phone width + axe
+npm run smoke -- https://basil-brass-headcount-agent.vercel.app --upload   # post-deploy smoke (demo mode only)
 python3 evals/external_uat.py   # outside-tester run against the deployed site, demo mode only
 ```
-CI runs typecheck, tests and evals on every push.
+CI runs typecheck, tests and evals (blocking), then end-to-end and smoke (non-blocking).
 
 ## Manual steps only the owner can do
 - In Vercel set `ALLOWED_RECIPIENTS` (comma-separated addresses, `@domain` entries, or `*` for everyone). **If it is empty, live mode sends nothing.** Decide who the professor's tester may email, or use `*`. `EMAIL_MODE=live` stays on.

@@ -39,4 +39,6 @@ Demo mode only; no real email was sent during any audit or test. Updated at the 
 | P3.8 | done | local = GitHub, CI green; repo public by owner decision |
 | P4.1/P4.2 | done | claims name their test; needs-the-owner list is in the README |
 
+| TEST | done | test-type coverage per Atlassian guide (docs/TEST_STRATEGY.md), exploratory session, smoke script, grading guide |
+
 **Totals: 29 done, 3 partly, 2 not done.**

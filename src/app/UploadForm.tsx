@@ -18,6 +18,7 @@ export default function UploadForm({ live }: { live: boolean }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [phase, setPhase] = useState<"upload" | "check" | "failed" | "start">("upload"); // the three visible steps
   const [hasFile, setHasFile] = useState(false);
+  const [over, setOver] = useState(false);
   const clear = () => { setPhase("upload"); if (fileRef.current) fileRef.current.value = ""; setHasFile(false); setProblems(null); setWarnings([]); setCard(null); setCards([]); };
   const real = live && !demo; // real emails: the host must see the file summary and confirm once
 
@@ -50,7 +51,9 @@ export default function UploadForm({ live }: { live: boolean }) {
         })}
       </ol>
       <label htmlFor="event-file">Excel file (.xlsx) with the sheets Guests and Event</label>
+      <div className={`dropzone${over ? " over" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); if (fileRef.current && e.dataTransfer.files.length) { fileRef.current.files = e.dataTransfer.files; fileRef.current.dispatchEvent(new Event("change", { bubbles: true })); } }}>
       <input id="event-file" data-testid="event-file" name="file" type="file" accept=".xlsx" required ref={fileRef} onChange={(e) => { setPhase("upload"); setHasFile(!!e.target.files?.length); setCard(null); setCards([]); setLiveInfo(null); setProblems(null); setWarnings([]); }} />
+      <p className="small mute" style={{ margin: "6px 0 0" }}>Choose the file, or drag it onto this box. Excel (.xlsx), sheets Guests and Event.</p></div>
       {(hasFile || problems || card) && <p style={{ margin: "6px 0 0" }}><button type="button" className="sec" onClick={clear} data-testid="remove-file">Remove file and start over</button></p>}
       <p className="small mute">Not sure what it looks like? <a href="/BasilBrass_Input_Template.xlsx">Download the template</a>.</p>
       <label className="inline"><input type="checkbox" name="demo" checked={demo || !live} disabled={!live} onChange={(e) => { setDemo(e.target.checked); setCard(null); setCards([]); setLiveInfo(null); }} /> Demo mode: do NOT send real emails. Emails are only shown in the Emails tab and replies are typed in.{!live ? " Live email is switched off on this server, so this is always a demo." : " Leave it unticked to send real emails: you will see how many and to whom, and confirm once, before anything goes out."}</label>

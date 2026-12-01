@@ -109,3 +109,15 @@ describe("manual close (event cancelled or plans changed)", () => {
     expect((await w.sql.query<any>("select 1 from outbox where kind='final_headcount'")).length).toBe(1);
   });
 });
+
+describe("exploratory finding: an implausible number of plus-ones is not applied", () => {
+  it("1000 plus-ones goes to host review, gives no seat, stops reminders, and a normal reply still works", async () => {
+    const w = await setup({ guests: [G(1), G(2)], event: ev(20), replies: { "coming with 1000 plus ones": P({ attendance: "coming", plus_ones: 1000 }), "coming with 2": P({ attendance: "coming", plus_ones: 2 }) } });
+    await reply(w, "g1@x.com", "coming with 1000 plus ones", 1);
+    const [g1] = await w.sql.query<any>("select reply_status, seats_given from guests where guest_id='G001'"); expect(g1).toMatchObject({ reply_status: "no_reply", seats_given: 0 });
+    expect((await w.sql.query<any>("select reason from host_review_queue")).map((x: any) => x.reason)).toEqual(["implausible number of plus-ones"]);
+    expect((await w.sql.query<any>("select 1 from scheduled_actions where guest_pk = (select id from guests where guest_id='G001') and type='reminder' and not done")).length).toBe(0);
+    await reply(w, "g2@x.com", "coming with 2", 2);
+    expect((await w.sql.query<any>("select seats_given from guests where guest_id='G002'"))[0].seats_given).toBe(3);
+  });
+});

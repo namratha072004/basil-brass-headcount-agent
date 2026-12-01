@@ -14,3 +14,28 @@ jobs:
       - run: npm test
       # deterministic evals only; fails the build on ANY critical failure
       - run: npm run evals
+
+  # End-to-end and smoke tests against a locally started app (demo mode, keyword reader, in-memory database).
+  # Kept non-blocking so a browser or runner hiccup cannot turn the unit/eval gate red; the result is still shown on every push.
+  e2e:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    needs: check
+    env:
+      APP_BASE_URL: http://localhost:3222
+      EMAIL_MODE: dry_run
+      READER_PROVIDER: mock
+      DATABASE_URL: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: nohup npx next start -p 3222 > app.log 2>&1 &
+      - run: npx wait-on http://localhost:3222 --timeout 60000 || sleep 15
+      - run: python3 scripts/smoke.py http://localhost:3222 --upload
+      - run: UI_BASE_URL=http://localhost:3222 npx playwright test --grep-invert "final demo"

@@ -1,5 +1,5 @@
 // Timer & Router (matching, suppression) + the reply state machine. Code only; the Reader is injected.
-import { MAX_CLARIFY, MAX_REPLY_CHARS_TO_LLM } from "../config";
+import { MAX_PLAUSIBLE_PLUS_ONES, MAX_CLARIFY, MAX_REPLY_CHARS_TO_LLM } from "../config";
 import type { Sql } from "../db/sql";
 import type { Person } from "../logic/types";
 import type { ParsedReply, Reader, ReaderOutcome } from "../reader/types";
@@ -192,6 +192,12 @@ async function applyParsed(sql: Sql, event: any, guest: any, rep: any, p: Parsed
     }
     const people: Person[] = Array.from({ length: plus + 1 }, (_, i) => p.people[i] ?? { diet: "not_stated" as const, allergy: null });
     const stopReminders = () => tx.query("update scheduled_actions set done = true, done_at = now() where guest_pk = $1 and type = 'reminder' and not done", [guest.id]);
+    if (p.attendance === "coming" && (p.plus_ones ?? 0) > MAX_PLAUSIBLE_PLUS_ONES) {
+      await stopReminders(); // they did reply: no reminders any more
+      await flag("implausible number of plus-ones", `The reply names ${p.plus_ones} plus-ones (more than ${MAX_PLAUSIBLE_PLUS_ONES}). Nothing was changed and no seat was given. Please check with the guest.`);
+      await finish(tx, rep.id, null, "needs_review", p);
+      return "implausible";
+    }
     const addDnc = (reason: "declined" | "opted_out") => tx.query("insert into do_not_contact (event_pk, guest_pk, reason) values ($1,$2,$3) on conflict do nothing", [event.id, guest.id, reason]);
     let outcome = "no_change";
 

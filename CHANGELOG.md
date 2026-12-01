@@ -3,6 +3,11 @@ All notable changes to this project are recorded here, newest first. Format: Kee
 
 ## [Unreleased]
 
+### Added (testing and grading preparation)
+- Test-type coverage from Atlassian's guide (docs/TEST_STRATEGY.md): performance tests (tests/performance.test.ts), security and negative tests (tests/security.test.ts, Playwright S12), integration tests for the new SQL (tests/attention.test.ts), post-deploy smoke test (scripts/smoke.py, `npm run smoke`), an exploratory session (docs/EXPLORATORY_TESTING.md), a grading guide (docs/GRADING_GUIDE.md), CI end-to-end + smoke job (non-blocking), vitest config renamed to .mts.
+- New screens from the friend-app comparison: System health page and `/api/health` (no secrets, addresses or names), status strip in the header, Needs attention page across this browser's events, All events table with Running/Closed filters, Excel attendance download (`attendance.xlsx`), Recent events strip and drag-and-drop on the first page.
+- Fixed by exploratory and smoke testing: 1000 plus-ones in a reply is no longer applied (more than 10 goes to host review; decision O18); an unknown event link returned HTTP 200 (now 404, token checked in a layout before streaming); the Needs attention page crashed when an event existed (query used a column from another table); CSV/Excel exports neutralise spreadsheet formulas; security headers (nosniff, no framing, no Referer leak).
+
 ### Changed (owner decision, final)
 - Live is the default again; Demo is an option. Reason: the professor's automated tester cannot tick "Demo mode". The server's `EMAIL_MODE` decides (live in production); `POST /api/events` starts in that mode unless `demo=on`; the form keeps ONE confirmation (count and first three addresses). `confirm_live` is no longer required (audit A3 reversed). The allowlist `ALLOWED_RECIPIENTS` is the safety net and now accepts `*`. Header badge shows Live/Demo; home banner says so. Verified: Playwright live-form check on a local live server (stops before sending), 146 unit tests. Revert: git revert.
 

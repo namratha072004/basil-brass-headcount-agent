@@ -40,3 +40,6 @@ export type SeatStatus = (typeof SEAT_STATUSES)[number];
 
 /** P1.1 / A1: the case says one file is ONE event (the Event sheet has one row). Several Event rows are accepted only when ALLOW_MULTI_EVENT_FILE=true. */
 export const allowMultiEventFile = () => (process.env.ALLOW_MULTI_EVENT_FILE ?? "").toLowerCase() === "true";
+
+/** DECISION PENDING O18 (exploratory testing): more plus-ones than this in one reply is not plausible for a dinner; it goes to the host instead of being applied. */
+export const MAX_PLAUSIBLE_PLUS_ONES = 10;

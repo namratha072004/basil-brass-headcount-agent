@@ -52,3 +52,6 @@ Not yet written as a harness and NOT run (no Gemini key and no second-provider k
 | Reply matching | present (tests/matching.test.ts) | `matchReply` | Gmail thread first, then reference code, then sender + [EV-xx]; ambiguous goes to host review, never guessed. |
 | Secrets and personal data | present (scan in this sprint: 0 real addresses or keys in tree and history) | `.gitignore`, Vercel env | `.env*`, `test_files/`, real-address spreadsheets ignored. |
 | Manual close and cancel | present (tests/hostcall.test.ts) | Settings tab | Confirmation tick; replies already received are read first; the caterer still needs approval. Outside the case, logged. |
+| Hostile or implausible input | present (tests/security.test.ts, tests/hostcall.test.ts, Playwright S12) | intake validation, reply handling, exports | Names with SQL/HTML/RTL/emoji stored as text; spreadsheet formulas neutralised in exports; a reply with more than 10 plus-ones goes to host review (O18); non-Excel, empty, garbage and oversize files refused; unknown links answer 404. |
+| Security headers | present (scripts/smoke.py) | next.config.mjs | nosniff, no framing, no Referer (dashboard links carry a secret token), restricted permissions. |
+| Health endpoint leaks nothing | present (tests/health.test.ts) | /api/health, /health | Counts and states only: no keys, no email addresses, no names. |

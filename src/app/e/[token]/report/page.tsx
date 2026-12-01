@@ -25,7 +25,7 @@ export default async function Report({ params }: { params: Promise<{ token: stri
   const dry = ev.email_mode === "dry_run";
   return (
     <>
-      <p><a href={`/e/${token}`}>← back to the event</a> · <a href={`/e/${token}/report.csv`} data-testid="csv-export">Export CSV</a></p>
+      <p><a href={`/e/${token}`}>← back to the event</a> · <a href={`/e/${token}/report.csv`} data-testid="csv-export">Export CSV</a> · <a href={`/e/${token}/attendance.xlsx`} data-testid="xlsx-export">Download Excel</a></p>
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}><h1 style={{ margin: 0 }}>{ev.event_name} <span className="chip neutral">[{ev.event_id}]</span></h1><ModeBadge mode={ev.email_mode} /><span className={`chip ${closed ? "success" : "info"}`}>{closed ? "Window closed" : "Window open: preview"}</span></div>
       <p className="mute small" style={{ marginTop: 6 }}>Report generated {fmtDT(new Date(), tz)}. {closed ? "Final numbers." : "A preview of what the numbers would be if the window closed now."}</p>
 

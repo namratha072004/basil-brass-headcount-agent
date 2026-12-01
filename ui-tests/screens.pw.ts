@@ -2,6 +2,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { AxeBuilder } from "@axe-core/playwright";
 import path from "node:path";
+import * as XLSX from "xlsx";
 
 const SAMPLES = path.join(__dirname, "..", "public", "samples");
 const shot = (page: Page, name: string, project: string) => page.screenshot({ path: path.join(__dirname, "screenshots", `${name}-${project}.png`), fullPage: true });
@@ -106,7 +107,7 @@ test.describe.serial("screens", () => {
   test("S7 cost, design gallery, home with events", async ({ page }, info) => {
     await page.goto("/admin/cost"); await shot(page, "S7-cost", info.project.name); await axe(page, "S7-cost");
     await page.goto("/design"); await shot(page, "design", info.project.name); await axe(page, "design");
-    await page.goto("/events"); await expect(page.getByRole("heading", { name: "Your events" })).toBeVisible(); await shot(page, "S1-events", info.project.name); await axe(page, "S1-events");
+    await page.goto("/events"); await expect(page.getByRole("heading", { name: "All events" })).toBeVisible(); await shot(page, "S1-events", info.project.name); await axe(page, "S1-events");
   });
   test("S9 close the window now by hand (confirmation required)", async ({ page }, info) => {
     await page.goto("/"); await page.getByLabel(/Demo mode/).check();
@@ -145,5 +146,37 @@ test.describe.serial("screens", () => {
     await shot(page, "S10-report", info.project.name); await axe(page, "S10-report");
     const csv = await request.get(`${url}/report.csv`); expect(csv.status()).toBe(200);
     const body = await csv.text(); expect(body.split("\n")[0]).toBe("guest_id,name,vip,decision,seats,diets,reason"); expect(body).not.toMatch(/@/);
+  });
+  test("S11 health page, status strip, All events table with filters, Needs attention, Excel download", async ({ page, request }, info) => {
+    await page.goto("/health");
+    await expect(page.getByRole("heading", { name: "System health" })).toBeVisible(); await expect(page.getByRole("heading", { name: /Database/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Outbox/ })).toBeVisible(); await expect(page.getByRole("link", { name: /Raw JSON/ })).toBeVisible();
+    await expect(page.locator("a.strip")).toContainText("Database"); // the status strip is in the header
+    await shot(page, "S11-health", info.project.name); await axe(page, "S11-health");
+    const j = await (await request.get("/api/health")).json(); expect(j.database.ok).toBe(true); expect(JSON.stringify(j)).not.toMatch(/@/);
+    await page.goto("/"); await page.getByLabel(/Demo mode/).check();
+    await page.getByTestId("event-file").setInputFiles(path.join(SAMPLES, "valid_01_original_template_1_guest.xlsx"));
+    await page.getByTestId("upload-submit").click(); await page.waitForURL(/\/e\//); const url = new URL(page.url()).pathname;
+    await page.goto("/events"); await expect(page.getByTestId("events-table")).toBeVisible();
+    await expect(page.getByTestId("event-filters").getByRole("link", { name: /^Running/ })).toBeVisible(); await page.getByTestId("event-filters").getByRole("link", { name: /^Closed/ }).click();
+    await expect(page).toHaveURL(/status=closed/); await shot(page, "S11-events", info.project.name); await axe(page, "S11-events");
+    await page.goto("/attention"); await expect(page.getByRole("heading", { name: "Needs attention" })).toBeVisible(); await expect(page.getByRole("heading", { name: /Emails that failed or were blocked/ })).toBeVisible();
+    await shot(page, "S11-attention", info.project.name); await axe(page, "S11-attention");
+    const x = await request.get(`${url}/attendance.xlsx`); expect(x.status()).toBe(200); expect(x.headers()["content-type"]).toContain("spreadsheetml"); expect((await x.body()).length).toBeGreaterThan(1000);
+    await page.goto("/"); await expect(page.getByRole("heading", { name: "Recent events" })).toBeVisible();
+  });
+  test("S12 security: a hostile guest name is shown as plain text and runs nothing; the CSV neutralises formulas", async ({ page, request }) => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["guest_id", "name", "email", "vip"], ["G001", "<img src=x onerror=window.__xss=1>", "a@example.com", "No"], ["G002", "=HYPERLINK(\"http://evil.test\",\"x\")", "b@example.com", "No"]]), "Guests");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["event_id", "event_name", "venue_capacity", "host_email", "reminder_gap_minutes", "rsvp_window_minutes"], ["EV-XSS", "Hostile names", 5, "host@example.com", 15, 45]]), "Event");
+    const buffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
+    let dialog = false; page.on("dialog", async (d) => { dialog = true; await d.dismiss(); });
+    await page.goto("/"); await page.getByLabel(/Demo mode/).check();
+    await page.getByTestId("event-file").setInputFiles({ name: "hostile.xlsx", mimeType: "application/octet-stream", buffer });
+    await page.getByTestId("upload-submit").click(); await page.waitForURL(/\/e\//); const url = new URL(page.url()).pathname;
+    await expect(page.getByText("<img src=x onerror=window.__xss=1>").first()).toBeVisible();
+    await page.goto(`${url}/report`); await expect(page.getByText("<img src=x onerror=window.__xss=1>").first()).toBeVisible();
+    expect(dialog).toBe(false); expect(await page.evaluate(() => (window as any).__xss)).toBeUndefined();
+    const csv = await (await request.get(`${url}/report.csv`)).text(); expect(csv).toContain("'=HYPERLINK"); expect(csv).not.toMatch(/^G002,=HYPERLINK/m);
   });
 });

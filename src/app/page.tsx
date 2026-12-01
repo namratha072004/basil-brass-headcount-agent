@@ -3,6 +3,9 @@ import { emailMode } from "@/lib/email";
 import { readerProvider } from "@/lib/reader";
 import ModeBadge from "@/components/ModeBadge";
 import { allowMultiEventFile } from "@/lib/config";
+import { getDb } from "@/lib/db";
+import { loadMyEvents, myTokens } from "@/lib/engine/myEvents";
+import { fmtDT, hostTz } from "@/lib/tz";
 import Greeting from "./Greeting";
 import Reveal from "./Reveal";
 
@@ -13,6 +16,7 @@ const nice = (f: string) => f.replace(".xlsx", "").split("_").slice(2).join(" ")
 
 export default async function Home() {
   const mode = emailMode(); const multi = allowMultiEventFile();
+  const tz = await hostTz(); let recent: Awaited<ReturnType<typeof loadMyEvents>> = []; try { recent = (await loadMyEvents(await getDb(), (await myTokens()).slice(0, 4))); } catch { recent = []; }
   return (
     <>
       <section className="screen hero" aria-labelledby="h-hero">
@@ -48,6 +52,10 @@ export default async function Home() {
       </section>
 
       
+
+      {recent.length > 0 && (
+        <section aria-labelledby="h-recent"><h2 id="h-recent">Recent events <a className="small" href="/events" style={{ marginLeft: 8 }}>View all</a></h2>
+          <div className="row">{recent.map((e) => <a key={e.dashboard_token} className="card eventcard" href={`/e/${e.dashboard_token}`} style={{ margin: 0 }}><b>{e.event_name}</b><div className="small mute"><span className="num">{e.event_id}</span> · {e.status === "running" ? "Running" : e.status === "approved" ? "Approved" : "Closed"}</div><div className="small mute">{e.seats} / {e.venue_capacity} seats · {fmtDT(e.started_at, tz)}</div></a>)}</div></section>)}
 
       <details className="card"><summary><b>Test spreadsheets</b> (download, then upload above)</summary>
         <p className="mute">Valid files are accepted and can be run end to end. Invalid files are rejected: you are told what is wrong and nothing is sent to any guest. Tick &quot;Demo mode&quot; to run them without real email.</p>

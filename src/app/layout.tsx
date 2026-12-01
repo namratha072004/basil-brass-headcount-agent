@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Fraunces, Inter } from "next/font/google";
 import TzCookie from "./TzCookie";
 import HeaderMode from "@/components/HeaderMode";
+import StatusStrip from "@/components/StatusStrip";
 import { emailMode } from "@/lib/email";
 
 const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-fraunces", display: "swap" });
@@ -19,7 +20,8 @@ export default function Root({ children }: { children: ReactNode }) {
         <header className="top">
           <a href="/" className="brand">Basil &amp; Brass<small>RSVP to headcount</small></a>
           <HeaderMode mode={emailMode()} />
-          <nav aria-label="Main"><a href="/#start">New event</a><a href="/events">Events</a></nav>
+          <StatusStrip />
+          <nav aria-label="Main"><a href="/#start">New event</a><a href="/events">All events</a><a href="/attention">Needs attention</a><a href="/health">System health</a></nav>
         </header>
         <main id="main">{children}</main>
       </body>
