@@ -19,8 +19,14 @@ async function open(): Promise<Sql> {
     mkdirSync(".data", { recursive: true });
     sql = createPglite(".data/pglite");
   }
-  await sql.exec(SCHEMA_SQL);
+  await ensureSchema(sql);
   return sql;
+}
+
+/** Run the schema only when it is missing: the production app role has no CREATE right (least privilege), the tables come from the migration. */
+async function ensureSchema(sql: Sql) {
+  const r = await sql.query<{ t: string | null }>("select to_regclass('public.audit_log')::text as t");
+  if (!r[0]?.t) await sql.exec(SCHEMA_SQL);
 }
 
 /** Process-wide database handle (schema is ensured once per process). */
