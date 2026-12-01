@@ -1,6 +1,6 @@
 # Guardrail audit
 
-Last audited: 2026-12-01 after stage 1 (rows move to "present" only after code exists and a test or eval proves it)
+Last audited: 2026-12-01 after stage 2 (rows move to "present" only after code exists and a test or eval proves it)
 
 Status values: present / weak / missing. "Planned (stage N)" counts as missing until built.
 
@@ -20,7 +20,7 @@ Status values: present / weak / missing. "Planned (stage N)" counts as missing u
 | Never contact the caterer without host approval | missing (stage 5) | approvals table, send_caterer_headcount tool | Approving twice sends once (idempotency key). Eval 17, 28, 29. |
 | Nothing to guests on a bad file | weak (stage 1: validation proven by 17 unit tests; the "zero emails" proof needs the send path, stage 3 evals 2-5) | src/lib/intake/validate.ts returns ok=false and no event/guests objects, so nothing can be created | Whole-file block, all errors collected. |
 | No answer beats a wrong answer; unclear stays unclear | missing (stage 4) | reader prompt, schema validation, review queue | Reader may answer "unclear"; failures after 3 retries go to review, never auto-decided. |
-| Capacity never exceeded | missing (stage 2) | seat allocator, unit tests | Guests and plus-ones together. |
+| Capacity never exceeded | present (stage 2) | allocateSeats throws if seatsUsed > capacity; 500-case random property test; evals 11, 12 | Guests and plus-ones together. |
 | Idempotent sends | missing (stage 3) | outbox.idempotency_key unique | (event, guest, type, sequence). |
 | Personal data apart, out of prompts | weak (stage 1 done: guests table holds no name/email, tested; reader part at stage 4) | guest_contacts table; reader receives reply text only | Delete guest personal data within 30 days of use (documented requirement, India DPDP as taught); purge job planned. |
 | Test and production data separate | missing (stage 6) | separate Supabase project/DB; dry_run flag on every outbox row | Local dev uses PGlite, never the production database. |

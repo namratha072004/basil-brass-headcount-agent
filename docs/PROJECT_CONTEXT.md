@@ -5,6 +5,7 @@ Last updated: 2026-12-01 by Claude Code (Sonnet 5.5) session 1, on the owner's M
 ## Status
 - Stage 0 (FIRST TASKS): done, pushed.
 - Stage 1 (data model and intake): done. Schema (12 tables, RLS on), PGlite + pg drivers, Excel parsing (SheetJS), full validation (case rule 13, O2, O4, O13), createEvent (persists event/guests/contacts, schedules timers as due_at rows, O11, O16). 26 unit tests pass. NOT yet built: upload page, host error email (stage 3 wires the validation-error template), invites.
+- Stage 2 (pure logic): done. Seat allocator (src/lib/logic/seating.ts: D1 to D4, recomputed each time, throws if capacity is ever exceeded), final tally (tally.ts), Final headcount + ESCALATION composers (src/lib/templates.ts, which will hold ALL email templates). 46 unit tests total pass (20 new: evals 11-14, 18-23, 25, 26, 31-34 at logic level, 500-case random capacity property, order-stability property).
 - Nothing is deployed. No keys have been added. The GitHub repo is private (see "Manual steps").
 - Skill Step 0 note: the live playbook doc (Claude Docs id 04862188-...) could not be read from this session (access denied), so the snapshot inside `skills/mesa-ai-build-checks-and-guardrails/references/playbook-snapshot.md` (update log to 29 Nov 2026) was used. Nothing from the live doc is used.
 
@@ -19,7 +20,7 @@ Target map (must match the code; updated when stages land). Source: BasilBrass_C
 | Guests | Input | Reply by email in own words; the inbox passes each reply on. | not yet |
 | Timer & Router (code, no AI) | Processing | due_at timers (reminder after gap, max 2; window close), match reply to guest, skip declined/opted-out. | not yet |
 | Reply Reader (LLM) | AI | Reads free text: coming, plus-ones, Veg/Non-veg/Jain, allergy, opt-out, unclear. | not yet |
-| Seat Allocator (code, no AI) | Output | 2 seats per VIP, then reply order within capacity, extra plus-ones waitlisted, release at close, final tally. | not yet |
+| Seat Allocator (code, no AI) | Output | 2 seats per VIP, then reply order within capacity, extra plus-ones waitlisted, release at close, final tally. | LOGIC YES (stage 2: seating.ts + tally.ts, unit tested); not yet wired to replies (stage 3) |
 | Email Sender | Output | Invite, reminders, clarify, waitlist, seat-confirmed, moved-up; subject starts [EV-xx]; never a decliner. | not yet |
 | Review Gate (Event Host) | Output (human gate) | Gets Final headcount and ESCALATION; sees dashboard; approves or holds. | not yet |
 | Caterer | Output | One email, total headcount only, after approval. | not yet |
@@ -38,7 +39,7 @@ Each is the conservative behaviour behind ONE config constant (src/lib/config.ts
 | O5 | Seat-confirmed email | Sent to every guest whose seat is reserved, VIPs who say yes included. All templates in ONE file (src/lib/templates.ts). | templates | 3 |
 | O6 | Reply order and changed answers | Reply order = time of the first reply that made the guest clearly attending. A later change is NOT auto-resolved: guest goes to "needs host review", earlier state kept until the host decides. | engine/replies | 3-4 |
 | O7 | Clarifying email vs reminders | Clarify does NOT count toward the 2 reminders. Unanswered at close = not attending. | engine | 3 |
-| O8 | Status labels | Unclear after one clarification shows NO_REPLY; opted-out shows DECLINED (both 0 seats). One config map `STATUS_LABELS`. Silent or unclear VIPs are escalated (both are "VIP not counted"). | config | 2 |
+| O8 | Status labels | Unclear after one clarification shows NO_REPLY; opted-out shows DECLINED (both 0 seats). One config map `REPLY_STATUS_TO_LABEL` (BUILT in config.ts; allocator tested). Silent or unclear VIPs are escalated (both are "VIP not counted"). | config | 2 |
 | O9 | Reply from a guest who already declined/opted out | Never emailed back. Logged and shown on the dashboard (and in host review). No LLM call spent. | engine/replies | 3 |
 | O10 | "Yes" with nothing on plus-ones/diet | plus_ones = 0 shown as "not stated". Person with no stated diet counted under "Not stated". Never guess a diet. | reader + tally | 2, 4 |
 | O11 | Second reminder spacing | Second reminder one gap after the first. Only reminders due strictly before close are scheduled, so a long gap means fewer than two. | engine/schedule | 3 |
@@ -78,7 +79,7 @@ GitHub (account: namratha072004, `gh auth login` done); Supabase project (DATABA
 ## Session handoff
 Last updated by: Claude Code (Sonnet 5.5), owner's MacBook, 2026-12-01
 In progress (half-finished): nothing.
-Next step: Stage 2 (pure logic: seat allocator D1-D4, final tally, Final headcount and ESCALATION composers, unit tests).
+Next step: Stage 3 (email adapter dry_run default, templates for all emails, outbox with idempotency, /api/tick, reminders, clarification, suppression, reply router; the reply READER is stubbed behind an interface until stage 4).
 Gotchas the next session must know:
 - The project lives in the subfolder `basil-brass-headcount-agent/` of BasilBrass_Events; the reference files stay in the parent folder and must not be edited.
 - No Docker here: local database is PGlite (real Postgres in WASM), production is Supabase Postgres via `pg`. SQL must stay portable between the two (no Supabase-only extensions in app queries).
