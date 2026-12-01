@@ -16,11 +16,12 @@ export async function POST(req: Request) {
     // Default for everyone: dry_run (demo, nothing leaves the system). LIVE (real Gmail) only with the owner's secret code,
     // otherwise any stranger on this public site could make the owner's Gmail send mail to arbitrary addresses.
     let mode: "dry_run" | "live" = emailMode();
-    if (form.get("live") === "on") {
+    // ANY live upload needs the owner code: the form switch, or EMAIL_MODE=live set in the environment (so a live default can never be open to strangers).
+    if (form.get("live") === "on" || mode === "live") {
       const code = process.env.LIVE_UPLOAD_CODE ?? "";
       const given = String(form.get("livecode") ?? "");
       const same = code.length >= 8 && given.length === code.length && timingSafeEqual(Buffer.from(given), Buffer.from(code));
-      if (!same) return NextResponse.json({ ok: false, errors: ["Live mode needs the correct live code. Nothing was uploaded or sent. Untick \"Send real emails\" to run the demo (dry_run)."], warnings: [] }, { status: 403 });
+      if (!same) return NextResponse.json({ ok: false, errors: ["Live mode needs the correct live code. Nothing was uploaded or sent. Untick \"Send real emails\" to run the demo (dry_run). (If EMAIL_MODE=live is set in the environment, the code is always required.)"], warnings: [] }, { status: 403 });
       mode = "live";
     }
     if (mode === "live") await getAdapter("live"); // fail loudly now if the Gmail keys are missing

@@ -17,7 +17,7 @@ npm run dev              # http://localhost:3000
 Default mode is `dry_run`: nothing leaves your machine.
 
 ## Live mode (real Gmail), owner only
-The default for everyone is the safe demo (dry_run: nothing is sent). The upload form has an "Owner only: send REAL emails" section: tick it and type the live code (env `LIVE_UPLOAD_CODE`) to run one event for real through Gmail (maximum 25 guests). Without the code the server refuses (403), so strangers cannot make the owner's Gmail send mail. Use your own addresses when testing.
+The default for everyone is the safe demo (dry_run: nothing is sent). The upload form has an "Owner only: send REAL emails" section: tick it and type the live code (env `LIVE_UPLOAD_CODE`) to run one event for real through Gmail (up to 120 guests, the case ceiling; lower it with env LIVE_MAX_GUESTS). Without the code the server refuses (403), so strangers cannot make the owner's Gmail send mail. Use your own addresses when testing.
 
 ## Use the dashboard (dry_run)
 1. Open the home page and upload `samples/BasilBrass_Input_Template.xlsx` (or your own file: sheets "Guests" and "Event").
