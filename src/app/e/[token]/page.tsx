@@ -30,6 +30,7 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
       <AutoTick token={token} active={ev.status === "running"} />
       <h1>[{ev.event_id}] {ev.event_name} <span className="pill">{ev.status}</span></h1>
       <p className="mute">Host: {ev.host_email} · capacity {ev.venue_capacity} · gap {ev.reminder_gap_minutes} min · window {ev.rsvp_window_minutes} min · this page refreshes by itself. Keep this link private: it is your dashboard.</p>
+      {!dry && <div className="banner bad"><b>LIVE mode.</b> Real emails are being sent from the owner&apos;s Gmail to the addresses in your file. Guest replies are read from that inbox (checked every 20 s while this page is open). Mailbox shows what was sent.</div>}
       {dry && <div className="banner info"><b>dry_run mode.</b> No real email leaves the system. The Mailbox tab shows every email. Simulate guest reply and Tick now are test aids, not part of the case.</div>}
       {readerProvider() === "mock" && <div className="banner warn"><b>MOCK reader on:</b> keyword rules, not the AI. Testing only.</div>}
       {(ev.warnings as string[]).map((w, i) => <div key={i} className="banner warn">{w}</div>)}
@@ -100,7 +101,7 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
           {ev.status === "running" && <p className="mute">The Final headcount email and the approval link are sent to {ev.host_email} when the window closes.</p>}
           {ev.status === "closed" && (<div className={`banner ${openEsc.length ? "bad" : "info"}`}>
             <b>Waiting for your approval.</b> {openEsc.length > 0 && <>There is an <b>open VIP escalation</b> ({openEsc.map((e: any) => e.guest_id).join(", ")}). </>}
-            Nothing has gone to the caterer. Use the single-use approval link in the <b>[{ev.event_id}] Final headcount</b> email{approvalLink && <> (dry_run: <a href={approvalLink}>open the approval page</a>)</>}.
+            Nothing has gone to the caterer. Use the single-use approval link in the <b>[{ev.event_id}] Final headcount</b> email{approvalLink && dry && <> (dry_run: <a href={approvalLink}>open the approval page</a>)</>}.
             {d.approval?.held && <> <b>On hold</b>{d.approval.hold_note ? `: ${d.approval.hold_note}` : ""}.</>}
             <form action={holdAction} style={{ marginTop: 8 }}><input type="hidden" name="token" value={token} /><input type="hidden" name="held" value={d.approval?.held ? "0" : "1"} /><input name="note" placeholder="Hold note (optional)" style={{ maxWidth: 260, marginRight: 8 }} /><button className="sec">{d.approval?.held ? "Release hold" : "Hold (do not send to the caterer)"}</button></form>
           </div>)}

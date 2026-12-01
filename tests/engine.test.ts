@@ -321,3 +321,16 @@ describe("messy mail, late replies, changed minds, reader failure (O6, O9, O12, 
     expect((await w.sql.query<any>("select status from outbox where idempotency_key = 'manual-1'"))[0].status).toBe("suppressed");
   });
 });
+
+describe("live-mode safety cap", () => {
+  it("a LIVE upload with more than 25 guests is refused and nothing is sent", async () => {
+    const sql = await createTestDb();
+    const many = Array.from({ length: 26 }, (_, i) => [`G${i + 1}`, `N${i}`, `g${i}@x.com`, "No"]);
+    const r = await handleUpload(sql, makeWorkbook({ guests: many, event: ev(60) }), { now: new Date(), emailMode: "live" });
+    expect(r.ok).toBe(false);
+    expect(r.errors.join()).toContain("limited to 25 guests");
+    expect((await sql.query("select 1 from outbox")).length).toBe(0);
+    const okDry = await handleUpload(sql, makeWorkbook({ guests: many, event: ev(60) }), { now: new Date(), emailMode: "dry_run" });
+    expect(okDry.ok).toBe(true);
+  });
+});
