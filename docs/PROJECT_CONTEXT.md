@@ -68,7 +68,7 @@ Each is the conservative behaviour behind ONE config constant (src/lib/config.ts
 - Stage 1 to 6 per BasilBrass_Claude_Code_Prompt_1.md section O2.
 - Gemini request/response format must be checked against current Google docs at stage 4 (the docs site now redirects to aistudio.google.com and shows a new "Interactions" API next to the old `generateContent`). Reply Reader evals need a Gemini key and a second-provider key; not available yet, so those cannot be run (honest status in GUARDRAILS.md).
 - Gmail OAuth scopes and refresh-token expiry rules not yet verified (docs pages not read). Verify before enabling `live`.
-- Supabase project and Vercel project must be created by the owner (manual steps below).
+- Neon DB and Vercel project exist. Owner still needs: the cron-job.org pinger and the Gemini key (manual steps below).
 
 ## Keys and accounts needed (names only, never values)
 GitHub (account: namratha072004, `gh auth login` done); Neon project (DATABASE_URL pooled connection string); Vercel account and project; GEMINI_API_KEY; second-provider key for the evals checker (ANTHROPIC_API_KEY); live email only: GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN, GMAIL_SENDER_ADDRESS; TICK_SECRET (self-generated). See .env.example.
