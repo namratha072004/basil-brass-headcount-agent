@@ -320,17 +320,17 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
           <div className="card"><h3>Fixed by the case</h3>
             <p className="help" style={{ margin: 0 }}>At most 2 reminders per guest. One clarifying email. Two seats reserved for every VIP. Never an email to a guest who declined or opted out. The caterer gets one email, with the total only, after you approve. The host email comes only from your file.</p>
           </div>
-          {running && (
-            <div className="card"><h3>Close early or cancel</h3>
+          {(running || ev.status === "closed") && (
+            <div className="card" data-testid="cancel-card"><h3>{running ? "Close early or cancel" : "Cancel this event"}</h3>
               <p className="small mute" style={{ marginTop: 0 }}>Not part of the case: added for real life, when an event is cancelled or the host changes plans.</p>
-              <details><summary><b>Close the window now</b></summary>
+              {running && <details><summary><b>Close the window now</b></summary>
                 <p>This closes the RSVP window immediately. Replies already received are counted, reminders stop, guests who have not replied count as not attending, unused VIP seats are released, and the Final headcount goes to you now. The caterer still gets nothing until you approve.</p>
                 <form action={closeNowAction} className="tools"><input type="hidden" name="token" value={token} />
                   <label style={{ fontWeight: 400 }}><input type="checkbox" name="confirm" value="yes" required data-testid="close-confirm" /> I understand and want to close the window now.</label>
                   <button className="bad" data-testid="close-now">Close the window now</button></form>
-              </details>
-              <details style={{ marginTop: 8 }}><summary><b>Cancel this event</b></summary>
-                <p>Stops the event: timers are cancelled and any email still waiting is not sent. Nothing is sent to guests or the caterer about the cancellation, so tell them yourself.</p>
+              </details>}
+              <details style={{ marginTop: 8 }} open={!running}><summary><b>Cancel this event</b></summary>
+                <p>Stops the event: timers are cancelled and any email still waiting is not sent. {running ? "" : "The caterer will not get an email and the approval is blocked. "}Nothing is sent to guests or the caterer about the cancellation, so tell them yourself. Emails already sent cannot be taken back.</p>
                 <form action={stopAction}><input type="hidden" name="token" value={token} /><button className="bad">Cancel this event</button></form>
               </details>
             </div>)}

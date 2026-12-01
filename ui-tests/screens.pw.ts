@@ -98,6 +98,7 @@ test.describe.serial("screens", () => {
     await expect(page.getByRole("navigation", { name: "Event sections" })).toBeVisible(); // the loading screen shows first
     for (let i = 0; i < 6; i++) { const b = page.getByRole("button", { name: "Jump to next timer" }); if (!(await b.count())) break; await b.click(); await page.waitForTimeout(1500); }
     await expect(page.getByText("Awaiting approval").first()).toBeVisible();
+    await page.goto(`${board}?tab=settings`); await expect(page.getByTestId("cancel-card")).toBeVisible(); await expect(page.getByRole("button", { name: "Cancel this event" })).toBeVisible(); // still cancellable while awaiting approval
     await page.goto(`${board}?tab=alerts`); await expect(page.getByText("VIP did not reply").first()).toBeVisible(); await expect(page.getByTestId("alert-summary")).toContainText("open"); await page.getByTestId("handle-alert").first().click(); await expect(page.getByText(/Handled \(1\)/)).toBeVisible();
     await shot(page, "S3-alerts", info.project.name); await axe(page, "S3-alerts");
     await page.goto(`${board}?tab=closeout`); await expect(page.getByTestId("final-list")).toContainText("|");

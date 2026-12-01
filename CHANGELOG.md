@@ -4,6 +4,7 @@ All notable changes to this project are recorded here, newest first. Format: Kee
 ## [Unreleased]
 
 ### Changed (owner's live test, 2026-12-01 evening)
+- Settings tab: the Cancel this event button now also shows while the event is awaiting approval (it was hidden once the window closed). Cancelling blocks approval; nothing is emailed. Playwright S3 checks it.
 - Settings link in the top bar: opens the Settings tab of this browser's newest event (cancel, rules, close now); with no events yet it opens All events.
 - Cancel the earlier event without opening it: when an upload is refused because the event ID exists and that event was uploaded from this browser, the red box has a "Cancel EV-xx and use this file" button (POST /api/events/cancel; running or awaiting-approval events only; sends nothing). The All events table also has a Cancel event button per row. Stopping now also works on an event awaiting approval. Tests in tests/duplicate-event.test.ts.
 - Event IDs are now unique (owner decision, 2026-12-01). An upload whose event_id already exists (any status except stopped/replaced; case and spaces ignored) is rejected before anything is created or sent, with a plain reason; the same ID twice inside one file is rejected too. A stopped event frees its ID. This overrides the older rule C4 ("the same file twice makes two independent events"); the conflict is logged in docs/PROJECT_CONTEXT.md. Only tests and the local demo server set `ALLOW_DUPLICATE_EVENT_ID=true`. Tests: tests/duplicate-event.test.ts; C4 tests in tests/engine.test.ts now opt in.
