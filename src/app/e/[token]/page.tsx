@@ -50,6 +50,7 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
   if (!ev) notFound();
   const real = new Date();
   const d = await loadDashboard(sql, ev, real);
+  const hr = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: tz }).format(real)); const greet = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
   const dry = ev.email_mode === "dry_run"; const running = ev.status === "running";
   const startedAt = new Date(ev.started_at);
   const marks = timelineMarks(startedAt, ev.reminder_gap_minutes, ev.rsvp_window_minutes);
@@ -92,7 +93,16 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
     ...d.inbound.map((x: any) => ({ at: new Date(x.received_at), text: <>Reply received{x.guest_id ? ` from ${x.guest_id}` : ""} <span className="mute">({x.outcome ?? x.kind})</span></> })),
   ].sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, 14);
 
-  const Side = (t: string, ico: string, label: string, count = 0) => <li><a href={withTab(t)} aria-current={tab === t ? "page" : undefined}><i className="ico" aria-hidden="true">{ico}</i><span>{label}</span>{count > 0 && <span className="count" aria-label={`${count} open`}>{count}</span>}</a></li>;
+  const ICONS: Record<string, string> = {
+    guests: "M16 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3Zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3Zm0 2c-2.7 0-8 1.3-8 4v2h10v-2c0-1.2.6-2.2 1.5-3A10 10 0 0 0 8 13Zm8 0c-2.7 0-8 1.3-8 4v2h16v-2c0-2.7-5.3-4-8-4Z",
+    alerts: "M12 22a2.5 2.5 0 0 0 2.5-2.5h-5A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.8V3a1.5 1.5 0 0 0-3 0v1.2A7 7 0 0 0 5 11v5l-2 2v1h18v-1Z",
+    emails: "M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm9 7L4 7.5V8l8 5 8-5v-.5Z",
+    settings: "M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-1.7-1L15 3.4h-4l-.4 2.6a7 7 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7 7 0 0 0 1.7-1l2.4 1 2-3.4ZM13 15.5a3.5 3.5 0 1 1 3.5-3.5 3.5 3.5 0 0 1-3.5 3.5Z",
+    report: "M6 2h9l5 5v15H6Zm8 1.5V8h4.5ZM9 12h8v1.6H9Zm0 3.4h8V17H9Z",
+    plus: "M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6Z",
+  };
+  const Svg = ({ k }: { k: string }) => <svg className="ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d={ICONS[k]} fill="currentColor" /></svg>;
+  const Side = (t: string, ico: string, label: string, count = 0) => <li><a href={withTab(t)} aria-current={tab === t ? "page" : undefined}><Svg k={ico} /><span>{label}</span>{count > 0 && <span className="count" aria-label={`${count} open`}>{count}</span>}</a></li>;
   const finalText = d.tally.lines.join("\n");
   const attending = d.rows.filter((g: any) => g.seat_status === "ATTENDING");
   const vipConfirmed = attending.filter((g: any) => g.vip); const guestConfirmed = attending.filter((g: any) => !g.vip);
@@ -104,11 +114,12 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
   return (
     <>
       {tab !== "settings" && <AutoRefresh token={token} active={running} />}
-      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
-        <h1 style={{ margin: 0 }}>{ev.event_name}</h1>
-        <span className="chip neutral" title="Event ID">[{ev.event_id}]</span><ModeBadge mode={ev.email_mode} /><span className={`chip ${statusTone}`}>{statusText}</span>
-      </div>
-      <p className="mute small" style={{ margin: "6px 0 0" }}>Host {ev.host_email} · capacity {ev.venue_capacity} · reminder gap {ev.reminder_gap_minutes} min · RSVP window {ev.rsvp_window_minutes} min · times in your time zone ({tz}) · <span className="num">{fmt(real)}</span></p>
+      <header className="evhero">
+        <p className="eyebrow">{greet}, host</p>
+        <div className="evtitle"><h1>{ev.event_name}</h1>
+          <span className="chip neutral" title="Event ID">[{ev.event_id}]</span><ModeBadge mode={ev.email_mode} /><span className={`chip ${statusTone}`}>{statusText}</span></div>
+        <p className="evmeta">Host {ev.host_email} · capacity {ev.venue_capacity} · reminder gap {ev.reminder_gap_minutes} min · RSVP window {ev.rsvp_window_minutes} min · times in your time zone ({tz}) · <span className="num">{fmt(real)}</span></p>
+      </header>
       {dry && <div className="banner info"><b>Dry run.</b><span>Emails are written to the Emails tab. None are sent.</span></div>}
       {!dry && <div className="banner bad"><b>Live.</b><span>Real emails are being sent from the agency Gmail. Guest replies are read from that inbox.</span></div>}
       {readerProvider() === "mock" && <div className="banner warn"><b>Mock reader.</b><span>Replies are read by keyword rules, not the AI. Testing only.</span></div>}
@@ -117,15 +128,20 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
 
       <div className="shell">
         <nav className="side" aria-label="Event sections">
-          <div className="brandpane"><b>Basil &amp; Brass</b><span>Event menu</span></div>
-          <ol className="flow">
-            {Side("guests", "▦", "Guests & headcount")}
-            {Side("alerts", "⚑", "Host alerts", alertCount)}
-            {Side("emails", "✉", "Emails")}
-            {Side("settings", "⚙", "Settings")}
-          </ol>
+          <div className="brandpane"><span className="logo" aria-hidden="true">B</span><div><b>Basil &amp; Brass</b><span>Headcount agent</span></div></div>
+          <p className="grp">Primary</p>
+          <ul className="flow">
+            {Side("guests", "guests", "Guests & headcount")}
+            {Side("alerts", "alerts", "Host alerts", alertCount)}
+            {Side("emails", "emails", "Emails")}
+          </ul>
+          <p className="grp">Secondary</p>
+          <ul className="flow">
+            {Side("settings", "settings", "Settings")}
+            <li><a href={`/e/${token}/report`} data-testid="report-link"><Svg k="report" /><span>Report page</span></a></li>
+            <li><a href="/"><Svg k="plus" /><span>New event</span></a></li>
+          </ul>
           <p className="sidestate"><span className={`dot ${running ? "live" : ""}`} aria-hidden="true" />{running ? "Window open" : statusText}</p>
-          <p className="sidelinks"><a href={`/e/${token}/report`} data-testid="report-link">Report page</a><a href="/">New event</a></p>
         </nav>
 
         <div className="content">
