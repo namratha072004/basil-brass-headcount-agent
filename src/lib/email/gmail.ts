@@ -75,10 +75,14 @@ export function createGmailAdapter(): EmailAdapter {
       const out: InboundMail[] = [];
       for (const { id } of ids) {
         // PRIVACY: look at the Subject first and touch ONLY mail carrying an [EV-xx] style tag. Everything else in the mailbox is left alone (not read, not stored, not marked read).
-        const meta = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=Subject`, { headers: auth });
+        const meta = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=Subject&metadataHeaders=From`, { headers: auth });
         if (!meta.ok) continue;
-        const subj = (((await meta.json()) as any).payload?.headers ?? []).find((x: any) => x.name?.toLowerCase() === "subject")?.value ?? "";
+        const mh = ((await meta.json()) as any).payload?.headers ?? [];
+        const hv = (n: string) => mh.find((x: any) => x.name?.toLowerCase() === n)?.value ?? "";
+        const subj = hv("subject");
         if (!/\[[^\]]{1,40}\]/.test(subj)) continue;
+        // our own outgoing mail (host or a guest equal to the sender) also lands in this inbox: skip it unless it is a genuine reply (Re:)
+        if (hv("from").toLowerCase().includes(String(process.env.GMAIL_SENDER_ADDRESS).toLowerCase()) && !/^\s*(re|fwd?)\s*:/i.test(subj)) continue;
         const m = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, { headers: auth });
         if (!m.ok) continue;
         const j = (await m.json()) as any;

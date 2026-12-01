@@ -23,12 +23,7 @@ export default function UploadForm() {
       <label htmlFor="file">Excel file (.xlsx)</label>
       <input id="file" name="file" type="file" accept=".xlsx" required />
       <label style={{ fontWeight: 400 }}><input type="checkbox" name="replace" /> Replace the running event with the same event ID (stops its timers; nothing is emailed about it)</label>
-      <details style={{ margin: "10px 0" }}>
-        <summary><b>Owner only: send REAL emails (live mode)</b></summary>
-        <p className="mute">Default is the safe demo (dry_run): nothing is sent. Tick this only to test real Gmail. Needs the live code. Real emails go to every address in the file and the host address.</p>
-        <label style={{ fontWeight: 400 }}><input type="checkbox" name="live" /> Send real emails</label>
-        <label htmlFor="livecode">Live code</label><input id="livecode" name="livecode" type="password" autoComplete="off" />
-      </details>
+      <label style={{ fontWeight: 400 }}><input type="checkbox" name="demo" /> Demo mode: do NOT send real emails (emails are only shown in the Mailbox, replies are typed in)</label>
       <p><button disabled={busy}>{busy ? "Uploading…" : "Upload and start"}</button></p>
       {res && !res.ok && (
         <div className="banner bad" role="alert">
