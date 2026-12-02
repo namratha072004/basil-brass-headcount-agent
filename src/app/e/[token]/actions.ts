@@ -6,6 +6,9 @@ import { getAdapter } from "@/lib/email";
 import { approveHeadcount, issueApprovalToken, setHold } from "@/lib/engine/approve";
 import { advanceClock } from "@/lib/engine/clock";
 import { assignUnmatchedReply, closeWindowNow, decideVipExtra, markExtraHandled, eventByToken, resolveEscalation, resolveReview, setActualAttendance, simulateReply, stopEvent } from "@/lib/engine/host";
+import { addGuest, removeGuest, setVip } from "@/lib/engine/guestlist";
+import { flushOutbox } from "@/lib/engine/outbox";
+import { dryRunAdapter } from "@/lib/email/adapter";
 import { parseSettings, updateSettings } from "@/lib/engine/settings";
 import { tick } from "@/lib/engine/tick";
 import { getReader } from "@/lib/reader";
@@ -106,4 +109,22 @@ export async function handleExtraAction(fd: FormData) {
   const token = String(fd.get("token")); const { sql, ev } = await need(token);
   await markExtraHandled(sql, ev.id, String(fd.get("guest")));
   revalidatePath(`/e/${token}`); redirect(`/e/${token}?tab=alerts&saved=${encodeURIComponent("Marked as handled.")}`);
+}
+
+/** Edit guest list tab. Never sends the final list or anything to the caterer; the host still approves as usual. */
+async function finishEdit(token: string, sql: any, res: { ok: boolean; message: string }) {
+  if (res.ok) await flushOutbox(sql, { dry_run: dryRunAdapter, live: () => getAdapter("live") }, 50);
+  revalidatePath(`/e/${token}`); redirect(`/e/${token}?tab=edit&${res.ok ? "saved" : "err"}=${encodeURIComponent(res.message)}`);
+}
+export async function removeGuestAction(fd: FormData) {
+  const token = String(fd.get("token")); const { sql, ev } = await need(token);
+  await finishEdit(token, sql, await removeGuest(sql, ev, String(fd.get("guest"))));
+}
+export async function addGuestAction(fd: FormData) {
+  const token = String(fd.get("token")); const { sql, ev } = await need(token);
+  await finishEdit(token, sql, await addGuest(sql, ev, { name: String(fd.get("name") ?? ""), email: String(fd.get("email") ?? ""), vip: fd.get("vip") === "yes" }, new Date()));
+}
+export async function setVipAction(fd: FormData) {
+  const token = String(fd.get("token")); const { sql, ev } = await need(token);
+  await finishEdit(token, sql, await setVip(sql, ev, String(fd.get("guest")), fd.get("vip") === "yes"));
 }

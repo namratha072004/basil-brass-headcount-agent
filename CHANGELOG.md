@@ -3,6 +3,14 @@ All notable changes to this project are recorded here, newest first. Format: Kee
 
 ## [Unreleased]
 
+### Added (owner request, 2026-12-03): Edit guest list
+- New sidebar item "Edit guest list" (tab `?tab=edit`). The host can remove a guest, add a guest or a VIP (invite queued now, normal reminders), and make a guest a VIP or a regular guest. Why: a VIP asked for a 3rd seat while the last open seat belonged to a confirmed guest; the app (correctly) refused to take that seat and there was no way to remove the guest. How: `src/lib/engine/guestlist.ts` (`removeGuest`, `addGuest`, `setVip`), actions in `src/app/e/[token]/actions.ts`, tab in `page.tsx`, new column `guests.removed_by_host` (additive migration).
+- A removed guest is treated like a decliner: `do_not_contact` row, queued mail suppressed, reminders cancelled, open escalation/review items resolved, seats freed and waitlisted guests moved up (and told). Nobody is told they were removed: the host does that. A removed VIP stops reserving two seats.
+- Allowed while the window is open, and (remove only, plus "Allow extra seats" on a VIP) while the event awaits approval. Locked once the caterer was told. Nothing here sends the final list or emails the caterer: the host still approves as before, and the approve total is read from the guests at that moment (test: total drops after a post-close removal, no caterer mail).
+- `decideVipExtra` (Allow extra / Keep) now also works while the event awaits approval (it only checked "running" before).
+- Guardrails: never email a decliner (removed guests are suppressed), capacity never exceeded, no seat taken from a confirmed guest (adding or promoting a VIP is refused with the reason), caterer only after approval. Revert: remove the tab and `guestlist.ts`; the column is harmless.
+- Tests: `tests/guestlist.test.ts` (6, including the owner's scenario), `ui-tests/edit.pw.ts`.
+
 ### Changed (owner's live test, 2026-12-01 evening)
 - Settings tab: the Cancel this event button now also shows while the event is awaiting approval (it was hidden once the window closed). Cancelling blocks approval; nothing is emailed. Playwright S3 checks it.
 - Settings link in the top bar: opens the Settings tab of this browser's newest event (cancel, rules, close now); with no events yet it opens All events.

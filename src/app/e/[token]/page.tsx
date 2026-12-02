@@ -9,6 +9,7 @@ import { timelineMarks } from "@/lib/logic/timeline";
 import { liveState, finalLabel } from "@/lib/logic/guestState";
 import { boardMetrics } from "@/lib/logic/metrics";
 import * as T from "@/lib/templates";
+import { GUEST_STATES } from "@/design/tokens";
 import ModeBadge from "@/components/ModeBadge";
 import Tile from "@/components/Tile";
 import SeatBar from "@/components/SeatBar";
@@ -19,7 +20,7 @@ import CopyButton from "@/components/CopyButton";
 import SimulateForm from "@/components/SimulateForm";
 import MaskedText, { MaskedEmail } from "@/components/MaskedText";
 import AutoRefresh from "@/components/AutoRefresh";
-import { actualAction, assignReplyAction, closeNowAction, holdAction, resolveEscalationAction, resolveReviewAction, settingsAction, simulateAction, startApprovalAction, handleExtraAction, stopAction, tickAction, vipExtraAction } from "./actions";
+import { addGuestAction, removeGuestAction, setVipAction, actualAction, assignReplyAction, closeNowAction, holdAction, resolveEscalationAction, resolveReviewAction, settingsAction, simulateAction, startApprovalAction, handleExtraAction, stopAction, tickAction, vipExtraAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 const linkify = (t: string) => t.split(/(https?:\/\/\S+)/).map((p, i) => (/^https?:\/\//.test(p) ? <a key={i} href={p}>{p}</a> : p));
@@ -42,7 +43,7 @@ const mailChip = (m: any) => (m.kind === "reminder" ? `Reminder ${m.sequence}` :
 
 export default async function Dash({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ tab?: string; m?: string; saved?: string; err?: string; kind?: string }> }) {
   const { token } = await params; const { tab: rawTab = "guests", m: selMail, saved, err, kind: kindFilter = "all" } = await searchParams;
-  const tab = ({ board: "guests", closeout: "guests", mailbox: "emails", log: "settings" } as Record<string, string>)[rawTab] ?? (["guests", "alerts", "emails", "settings"].includes(rawTab) ? rawTab : "guests");
+  const tab = ({ board: "guests", closeout: "guests", mailbox: "emails", log: "settings" } as Record<string, string>)[rawTab] ?? (["guests", "alerts", "edit", "emails", "settings"].includes(rawTab) ? rawTab : "guests");
   const tz = await hostTz();
   const fmt = (d: Date | string) => fmtDT(d, tz); const fmtTime = (d: Date | string) => fmtT(d, tz);
   const sql = await getDb();
@@ -81,7 +82,7 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
     const diets = ppl.map((p: any) => `${DIET[p.diet]}${p.allergy ? ` (allergy: ${p.allergy})` : ""}`).join(", ");
     return {
       guestId: g.guest_id, name: g.name, vip: g.vip, state, finalLabel: finalLabel(state), seats: g.seats_given,
-      plusOnes: g.reply_status === "coming" ? (g.plus_ones_stated ? `${g.plus_ones} plus-one${g.plus_ones === 1 ? "" : "s"}${g.waitlisted_plus_ones ? `, ${g.waitlisted_plus_ones} waitlisted` : ""}` : "plus-ones not stated") : "",
+      plusOnes: g.removed_by_host ? "Removed by host" : g.reply_status === "coming" ? (g.plus_ones_stated ? `${g.plus_ones} plus-one${g.plus_ones === 1 ? "" : "s"}${g.waitlisted_plus_ones ? `, ${g.waitlisted_plus_ones} waitlisted` : ""}` : "plus-ones not stated") : "",
       diets, lastEvent: last ? `${last.text} ${fmtTime(last.at)}` : "–", sortTime: last ? last.at.getTime() : 0,
       reminders: `${g.reminders_sent}/${MAX_REMINDERS}${g.clarify_sent ? ` · clarify ${g.clarify_sent}/${MAX_CLARIFY}` : ""}`, next, flags, needsMe: flags.length > 0 || (g.vip && !running && g.reply_status !== "coming" && g.reply_status !== "declined" && g.reply_status !== "opted_out"),
       href: `/e/${token}/g/${g.guest_id}`,
@@ -99,6 +100,7 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
     emails: "M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm9 7L4 7.5V8l8 5 8-5v-.5Z",
     settings: "M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-1.7-1L15 3.4h-4l-.4 2.6a7 7 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7 7 0 0 0 1.7-1l2.4 1 2-3.4ZM13 15.5a3.5 3.5 0 1 1 3.5-3.5 3.5 3.5 0 0 1-3.5 3.5Z",
     report: "M6 2h9l5 5v15H6Zm8 1.5V8h4.5ZM9 12h8v1.6H9Zm0 3.4h8V17H9Z",
+    edit: "M3 17.3V21h3.7L17.8 9.9l-3.7-3.7ZM20.7 7a1 1 0 0 0 0-1.4l-2.3-2.3a1 1 0 0 0-1.4 0l-1.8 1.8 3.7 3.7Z",
     plus: "M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6Z",
   };
   const Svg = ({ k }: { k: string }) => <svg className="ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d={ICONS[k]} fill="currentColor" /></svg>;
@@ -113,7 +115,7 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
 
   return (
     <>
-      {tab !== "settings" && <AutoRefresh token={token} active={running} />}
+      {tab !== "settings" && tab !== "edit" && <AutoRefresh token={token} active={running} />}
       <header className="evhero">
         <p className="eyebrow">{greet}, host</p>
         <div className="evtitle"><h1>{ev.event_name}</h1>
@@ -133,6 +135,7 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
           <ul className="flow">
             {Side("guests", "guests", "Guests & headcount")}
             {Side("alerts", "alerts", "Host alerts", alertCount)}
+            {Side("edit", "edit", "Edit guest list")}
             {Side("emails", "emails", "Emails")}
           </ul>
           <p className="grp">Secondary</p>
@@ -284,6 +287,50 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
           {d.late.length > 0 && <article className="card"><h3>Replies not counted (late, or from guests who already declined)</h3><ul>{d.late.map((r: any) => <li key={r.id}><b>{r.guest_id}</b> <span className="chip neutral">{r.kind}</span> <span className="small mute">{fmt(r.received_at)}</span><br /><span className="small">{String(r.body).slice(0, 220)}</span></li>)}</ul></article>}
           <article className="card"><h3>Emails to the host (read-only copies)</h3>{hostMails.length === 0 ? <p className="mute">None yet. The Final headcount and any ESCALATION are sent when the window closes.</p> : hostMails.map((x: any) => <details key={x.id}><summary><b>{x.subject}</b> <span className="chip neutral">{mailChip(x)}</span> <span className="chip info">{x.status}</span> <span className="small mute">{fmt(x.created_at)}</span></summary><MaskedText text={x.body} /></details>)}</article>
         </section>); })()}
+
+      {tab === "edit" && (() => {
+        const live = d.rows.filter((g: any) => !g.removed_by_host); const gone = d.rows.filter((g: any) => g.removed_by_host);
+        const canEdit = running || ev.status === "closed";
+        return (
+        <section aria-labelledby="h-edit"><h2 id="h-edit">Edit guest list</h2>
+          {saved && <div className="banner ok" role="status"><b>Done.</b><span>{saved}</span></div>}
+          {err && <div className="banner bad" role="alert"><b>Not done.</b><span>{err}</span></div>}
+          <div className="card" data-testid="edit-intro">
+            <p style={{ margin: 0 }}>Use this when you have talked to a guest or a VIP and the list has to change: remove a guest, add a guest or a VIP, or make someone a VIP. Seats and the headcount update straight away.</p>
+            <p className="small mute" style={{ marginBottom: 0 }}>{ev.status === "approved" ? "The caterer has already been told, so the list is locked." : ev.status === "stopped" ? "This event is stopped, so the list is locked." : <>Nothing is sent to the caterer from here. {running ? "The Final headcount still goes to you when the window closes, and the caterer still gets one email only after you approve." : "The total on the approve page always uses the list as it is when you approve."} Guests you remove are not emailed: tell them yourself.</>}</p>
+          </div>
+          {canEdit && running && <div className="card"><h3>Add a guest or a VIP</h3>
+            <form action={addGuestAction} className="tools" style={{ alignItems: "flex-end" }}>
+              <input type="hidden" name="token" value={token} />
+              <div className="field" style={{ margin: 0 }}><label htmlFor="ag-name">Name</label><input id="ag-name" name="name" required maxLength={120} autoComplete="off" /></div>
+              <div className="field" style={{ margin: 0 }}><label htmlFor="ag-email">Email</label><input id="ag-email" name="email" type="email" required autoComplete="off" /></div>
+              <label style={{ fontWeight: 400 }}><input type="checkbox" name="vip" value="yes" data-testid="add-vip" /> VIP (two seats reserved)</label>
+              <button data-testid="add-guest">Add and invite</button>
+            </form>
+            <p className="small mute" style={{ marginBottom: 0 }}>They get the normal invite now, then the usual reminders. A new VIP needs room for two reserved seats.</p>
+          </div>}
+          <div className="card"><h3>Guests ({live.length})</h3>
+            <div className="tablewrap" tabIndex={0} role="region" aria-label="Guest list, scrollable"><table>
+              <thead><tr><th scope="col">ID</th><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Seats</th><th scope="col">Change</th></tr></thead>
+              <tbody>{live.map((g: any) => { const st = liveState({ vip: g.vip, reply_status: g.reply_status, seat_status: g.seat_status, reminders_sent: g.reminders_sent, windowOpen: running, promoted: d.promoted.has(g.id) }); return (
+                <tr key={g.id} data-testid="edit-row" data-guest={g.guest_id}>
+                  <td className="num">{g.guest_id}</td>
+                  <td>{g.name}{g.vip && <> <span className="chip brass">VIP</span></>}<div className="small mute"><MaskedEmail address={g.email} /></div></td>
+                  <td>{GUEST_STATES[st].label}</td><td className="num">{g.seats_given}</td>
+                  <td>{canEdit ? <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                    <details><summary>Remove</summary>
+                      <form action={removeGuestAction} style={{ marginTop: 6 }}><input type="hidden" name="token" value={token} /><input type="hidden" name="guest" value={g.id} />
+                        <p className="small" style={{ margin: "0 0 6px" }}>Take {g.guest_id} off the list{g.vip ? " and release their reserved seats" : ""}? They will not be emailed.</p>
+                        <button className="bad" data-testid="remove-guest">Remove {g.guest_id}</button></form></details>
+                    {running && <form action={setVipAction}><input type="hidden" name="token" value={token} /><input type="hidden" name="guest" value={g.id} /><input type="hidden" name="vip" value={g.vip ? "no" : "yes"} />
+                      <button className="ghost" data-testid="toggle-vip">{g.vip ? "Make regular guest" : "Make VIP"}</button></form>}
+                  </div> : <span className="mute">Locked</span>}</td>
+                </tr>); })}</tbody></table></div>
+          </div>
+          {gone.length > 0 && <div className="card flat"><h3>Removed by you ({gone.length})</h3>
+            <ul>{gone.map((g: any) => <li key={g.id}><span className="num">{g.guest_id}</span> {g.name}</li>)}</ul></div>}
+        </section>);
+      })()}
 
       {tab === "emails" && (() => {
         const flt = FILTERS.find((f) => f.key === kindFilter) ?? FILTERS[0]!; const list = d.mailbox.filter(flt.test); const sel = list.find((x: any) => x.id === selMail) ?? list[list.length - 1];

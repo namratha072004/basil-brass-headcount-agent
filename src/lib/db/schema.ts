@@ -2,7 +2,7 @@
 // Additive only: never drop tables here. Safe to run on every start (IF NOT EXISTS).
 // Personal data (name, email) lives ONLY in guest_contacts and outbox/inbound_replies rows that must hold an address.
 /** Idempotent, additive changes for databases created by an earlier version. */
-export const MIGRATIONS = ["alter table events add column if not exists ref_code text", "alter table guests add column if not exists host_extra_allowed int not null default 0", "alter table guests add column if not exists host_extra_decided boolean not null default false",
+export const MIGRATIONS = ["alter table events add column if not exists ref_code text", "alter table guests add column if not exists host_extra_allowed int not null default 0", "alter table guests add column if not exists host_extra_decided boolean not null default false", "alter table guests add column if not exists removed_by_host boolean not null default false",
   "alter table outbox add column if not exists gmail_message_id text", "alter table outbox add column if not exists thread_id text",
   "alter table inbound_replies add column if not exists thread_id text", "alter table inbound_replies add column if not exists in_reply_to text",
   "do $$ begin if exists (select 1 from pg_constraint where conname = 'outbox_status_check' and pg_get_constraintdef(oid) not like '%blocked%') then alter table outbox drop constraint outbox_status_check; alter table outbox add constraint outbox_status_check check (status in ('queued','sent','failed','suppressed','blocked')); end if; end $$"];
@@ -50,6 +50,7 @@ create table if not exists guests (
   vip_extra_plus_ones int not null default 0,
   host_extra_allowed int not null default 0,
   host_extra_decided boolean not null default false,
+  removed_by_host boolean not null default false,
   seats_told int not null default 0,
   notice text not null default 'none',
   unique (event_pk, guest_id)
