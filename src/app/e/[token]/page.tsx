@@ -10,6 +10,7 @@ import { liveState, finalLabel } from "@/lib/logic/guestState";
 import { boardMetrics } from "@/lib/logic/metrics";
 import * as T from "@/lib/templates";
 import { GUEST_STATES } from "@/design/tokens";
+import ConfirmButton from "@/components/ConfirmButton";
 import ModeBadge from "@/components/ModeBadge";
 import Tile from "@/components/Tile";
 import SeatBar from "@/components/SeatBar";
@@ -318,10 +319,8 @@ export default async function Dash({ params, searchParams }: { params: Promise<{
                   <td>{g.name}{g.vip && <> <span className="chip brass">VIP</span></>}<div className="small mute"><MaskedEmail address={g.email} /></div></td>
                   <td>{GUEST_STATES[st].label}</td><td className="num">{g.seats_given}</td>
                   <td>{canEdit ? <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                    <details><summary>Remove</summary>
-                      <form action={removeGuestAction} style={{ marginTop: 6 }}><input type="hidden" name="token" value={token} /><input type="hidden" name="guest" value={g.id} />
-                        <p className="small" style={{ margin: "0 0 6px" }}>Take {g.guest_id} off the list{g.vip ? " and release their reserved seats" : ""}? They will not be emailed.</p>
-                        <button className="bad" data-testid="remove-guest">Remove {g.guest_id}</button></form></details>
+                    <form action={removeGuestAction}><input type="hidden" name="token" value={token} /><input type="hidden" name="guest" value={g.id} />
+                      <ConfirmButton className="bad" testId="remove-guest" message={`Remove ${g.guest_id} (${g.name}) from the list${g.vip ? " and release their reserved seats" : ""}? They will not be emailed.`}>Remove</ConfirmButton></form>
                     {running && <form action={setVipAction}><input type="hidden" name="token" value={token} /><input type="hidden" name="guest" value={g.id} /><input type="hidden" name="vip" value={g.vip ? "no" : "yes"} />
                       <button className="ghost" data-testid="toggle-vip">{g.vip ? "Make regular guest" : "Make VIP"}</button></form>}
                   </div> : <span className="mute">Locked</span>}</td>

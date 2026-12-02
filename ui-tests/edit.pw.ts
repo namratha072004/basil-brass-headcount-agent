@@ -26,8 +26,7 @@ test("Edit guest list: sidebar link, add a VIP, make someone a VIP, remove a gue
 
   await page.waitForLoadState("networkidle");
   const first = rows.first(); const id = await first.getAttribute("data-guest");
-  await first.locator("summary", { hasText: "Remove" }).click({ timeout: 6000 });
-  await expect(first.locator("details")).toHaveJSProperty("open", true);
+  page.once("dialog", (dlg) => dlg.accept());
   await first.getByTestId("remove-guest").click();
   await expect(page.getByRole("status")).toContainText(`${id}`);
   await expect(page.getByText(/Removed by you \(1\)/)).toBeVisible();

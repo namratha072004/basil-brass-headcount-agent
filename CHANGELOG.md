@@ -9,6 +9,7 @@ All notable changes to this project are recorded here, newest first. Format: Kee
 - Allowed while the window is open, and (remove only, plus "Allow extra seats" on a VIP) while the event awaits approval. Locked once the caterer was told. Nothing here sends the final list or emails the caterer: the host still approves as before, and the approve total is read from the guests at that moment (test: total drops after a post-close removal, no caterer mail).
 - `decideVipExtra` (Allow extra / Keep) now also works while the event awaits approval (it only checked "running" before).
 - Guardrails: never email a decliner (removed guests are suppressed), capacity never exceeded, no seat taken from a confirmed guest (adding or promoting a VIP is refused with the reason), caterer only after approval. Revert: remove the tab and `guestlist.ts`; the column is harmless.
+- Fix (same day): Remove was a plain-text expander that did not look clickable (owner: "it's not happening"). It is now a real red Remove button with a confirm question (`src/components/ConfirmButton.tsx`).
 - Tests: `tests/guestlist.test.ts` (6, including the owner's scenario), `ui-tests/edit.pw.ts`.
 
 ### Changed (owner's live test, 2026-12-01 evening)
