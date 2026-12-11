@@ -189,6 +189,22 @@ rec("D4a", "Boundary: all seats reserved for VIPs => first non-VIP is waitlisted
 st = run_to_close(path, tok); fm = finals(path)
 rec("D4b", "Boundary: seats released at close promote the waitlisted guest", "VIPs silent", "G004 ATTENDING 1 and moved_up mail; 3 escalations", f"{[l for l in lines(fm) if l.startswith('G004')]}; escalations={len([m for m in mailbox(path) if m['kind']=='escalation'])}", "G004 | ATTENDING | 1" in lines(fm) and len([m for m in mailbox(path) if m["kind"] == "escalation"]) == 3, "Final headcount + Mailbox")
 
+
+# ---------- E. host edits the guest list (not in the case; owner request) and the duplicate flag on the board
+def cnt(h, k): return h.count('data-testid="' + k + '"')
+path, tok, gm = start("valid_02_dinner_10_guests_2_vips_tight_capacity.xlsx")
+eh = req(B + path + "?tab=edit")[1]
+rec("E1", "Edit guest list tab opens and lists every guest", "GET ?tab=edit", "10 rows, an add form, a Remove button per guest", f"rows={cnt(eh, 'edit-row')}, remove buttons={cnt(eh, 'remove-guest')}", cnt(eh, "edit-row") == 10 and cnt(eh, "add-guest") == 1 and cnt(eh, "remove-guest") == 10, "edit tab HTML")
+addf = [x for x in forms(eh) if 'id="ag-name"' in x[1]][0]
+act(B + path, addf, {"token": tok, "name": "Added Guest", "email": "added-" + uuid.uuid4().hex[:6] + "@example.test"}); eh2 = req(B + path + "?tab=edit")[1]
+inv = [m["kind"] for m in mailbox(path) if m["guest"] == "H01"]
+rec("E2", "Add a guest: invited and listed", "add form: name + email", "11 rows; one invite for H01", f"rows={cnt(eh2, 'edit-row')}; H01 mails={inv}", cnt(eh2, "edit-row") == 11 and inv == ["invite"], "edit tab + Emails tab")
+rmf = [x for x in forms(eh2) if 'data-testid="remove-guest"' in x[1]][4]
+act(B + path, rmf, {"token": tok, "guest": re.search(r'name="guest" value="([^"]+)"', rmf[1]).group(1)}); eh3 = req(B + path + "?tab=edit")[1]
+rec("E3", "Remove a guest: gone from the list", "remove the 5th guest", "10 rows and 'Removed by you (1)'", f"rows={cnt(eh3, 'edit-row')}; removed section={'Removed by you (1)' in eh3}", cnt(eh3, "edit-row") == 10 and "Removed by you (1)" in eh3, "edit tab HTML")
+path2, _, _ = start("valid_02_dinner_10_guests_2_vips_tight_capacity.xlsx"); bh = req(B + path2)[1]
+rec("E4", "Second upload of the same file is flagged on the board", "valid_02 uploaded again", "board shows the 'Same event ID' banner", "banner shown" if cnt(bh, "duplicate-warning") else "no banner", cnt(bh, "duplicate-warning") >= 1, "board HTML")
+
 # ---------- clean up: cancel every event this run created so no event ID stays taken on the target
 for t in MADE:
     req(B + '/api/events/cancel', json.dumps({'token': t}).encode(), {'Content-Type': 'application/json'}, 'POST')

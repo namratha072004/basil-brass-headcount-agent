@@ -87,3 +87,16 @@ describe("pre-processing before the LLM", () => {
     expect(cleanReplyText("x".repeat(5000)).length).toBe(2000);
   });
 });
+
+describe("Reply Reader never hangs the page", () => {
+  beforeEach(() => { process.env.GEMINI_API = "generate"; process.env.GEMINI_API_KEY = "test-key"; process.env.READER_TIMEOUT_MS = "60"; process.env.READER_DEADLINE_MS = "400"; });
+  afterEach(() => { delete process.env.GEMINI_API; delete process.env.READER_TIMEOUT_MS; delete process.env.READER_DEADLINE_MS; });
+  it("a Gemini call that never answers is cut off and the reply is handed back as unavailable (host review), quickly", async () => {
+    const sql = await createTestDb();
+    const hang = (async (_u: any, init: any) => new Promise((_, rej) => init.signal.addEventListener("abort", () => rej(new Error("aborted"))))) as any;
+    const t = Date.now();
+    const out = await createGeminiReader(sql, hang).read("yes, will come");
+    expect(out.status).toBe("unavailable");
+    expect(Date.now() - t).toBeLessThan(3000);
+  });
+});

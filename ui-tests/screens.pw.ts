@@ -64,8 +64,8 @@ test.describe.serial("screens", () => {
   test("S5 simulate replies, S2 board updates", async ({ page }, info) => {
     await page.goto(`${board}?tab=mailbox`);
     for (const [g, text] of [["G003", "will bring my wife"], ["G004", "maybe, let me check"], ["G005", "can't make it"]] as const) {
-      await page.selectOption("#sim-guest", { label: new RegExp(`^${g} `) as any }).catch(async () => { const opts = await page.locator("#sim-guest option").allTextContents(); const i = opts.findIndex((o) => o.startsWith(g)); await page.selectOption("#sim-guest", { index: i }); });
-      await page.fill("#sim-text", text); await page.getByRole("button", { name: "Send reply" }).click(); await page.waitForLoadState("networkidle");
+      const val = await page.locator("#sim-guest option", { hasText: new RegExp(`^${g}\\b`) }).first().getAttribute("value"); await page.selectOption("#sim-guest", val!); await expect(page.locator("#sim-guest")).toHaveValue(val!); // exact guest, never "the first option"
+      await page.fill("#sim-text", text); await Promise.all([page.waitForResponse((r) => r.request().method() === "POST"), page.getByRole("button", { name: "Send reply" }).click()]); await page.waitForLoadState("networkidle"); await page.waitForTimeout(700); // let the form re-render before the next guest is chosen
     }
     await shot(page, "S5-mailbox", info.project.name); await axe(page, "S5-mailbox");
     await page.goto(board); await expect(page.getByRole("heading", { name: "Confirmed VIPs (0)" })).toBeVisible(); await expect(page.getByRole("heading", { name: /Confirmed guests/ })).toBeVisible();

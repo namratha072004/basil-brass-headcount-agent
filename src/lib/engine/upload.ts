@@ -88,7 +88,7 @@ export async function handleUpload(
     guestRows.map((g: any) => { const m = T.invite({ eventId: ev.eventId, eventName: ev.eventName, guestName: g.name }); return [created.pk, g.id, "invite", 1, g.email, T.withRef(m.subject, created.refCode), m.body, dry, `${created.pk}:${g.id}:invite:1`]; }),
     "on conflict (idempotency_key) do nothing");
   // demo: one set-based statement marks them all sent. live: send the first batch now (Gmail allows about 60 a minute); ticks drain the rest.
-  await flushOutbox(sql, { dry_run: dryRunAdapter, live: opts.live }, dry ? 500 : 30);
+  await flushOutbox(sql, { dry_run: dryRunAdapter, live: opts.live }, dry ? 500 : 30, dry ? undefined : 20_000); // live: stop sending after 20 s so the upload always answers in time
   started.push({ eventId: plan.event.eventId, eventPk: created.pk, dashboardUrl: `${baseUrl()}/e/${created.dashboardToken}` });
   }
   const first = started[0]!;

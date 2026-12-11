@@ -4,6 +4,9 @@
 // OAuth scopes needed (to verify in Google docs before enabling): gmail.send, and gmail.readonly or gmail.modify to read replies.
 import type { EmailAdapter, InboundMail, OutboundMail, SendResult } from "./adapter";
 
+// Every Google call is cut off after 15 s so a stalled connection can never freeze an upload or a tick; a send that times out is retried by the next tick.
+const tfetch = (url: string, init: RequestInit = {}) => fetch(url, { ...init, signal: AbortSignal.timeout(15_000) });
+
 const clientId = () => process.env.GOOGLE_CLIENT_ID || process.env.GMAIL_CLIENT_ID;
 const clientSecret = () => process.env.GOOGLE_CLIENT_SECRET || process.env.GMAIL_CLIENT_SECRET;
 const need = ["GMAIL_REFRESH_TOKEN", "GMAIL_SENDER_ADDRESS"] as const;
@@ -18,7 +21,7 @@ export function liveConfigProblems(): string[] {
 let cached: { token: string; exp: number } | null = null;
 async function accessToken(): Promise<string> {
   if (cached && cached.exp > Date.now() + 30_000) return cached.token;
-  const r = await fetch("https://oauth2.googleapis.com/token", {
+  const r = await tfetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -53,7 +56,7 @@ export function createGmailAdapter(): EmailAdapter {
           "",
           mail.body,
         ].join("\r\n");
-        const r = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+        const r = await tfetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
           method: "POST",
           headers: { authorization: `Bearer ${await accessToken()}`, "content-type": "application/json" },
           body: JSON.stringify({ raw: b64url(raw) }),
@@ -69,13 +72,13 @@ export function createGmailAdapter(): EmailAdapter {
     },
     async fetchInbound(): Promise<InboundMail[]> {
       const auth = { authorization: `Bearer ${await accessToken()}` };
-      const list = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages?q=" + encodeURIComponent("in:inbox is:unread newer_than:2d") + "&maxResults=25", { headers: auth });
+      const list = await tfetch("https://gmail.googleapis.com/gmail/v1/users/me/messages?q=" + encodeURIComponent("in:inbox is:unread newer_than:2d") + "&maxResults=25", { headers: auth });
       if (!list.ok) throw new Error(`Gmail list failed (${list.status})`);
       const ids = ((await list.json()) as { messages?: { id: string }[] }).messages ?? [];
       const out: InboundMail[] = [];
       for (const { id } of ids) {
         // PRIVACY: look at the Subject first and touch ONLY mail carrying an [EV-xx] style tag. Everything else in the mailbox is left alone (not read, not stored, not marked read).
-        const meta = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=Subject&metadataHeaders=From`, { headers: auth });
+        const meta = await tfetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=Subject&metadataHeaders=From`, { headers: auth });
         if (!meta.ok) continue;
         const mh = ((await meta.json()) as any).payload?.headers ?? [];
         const hv = (n: string) => mh.find((x: any) => x.name?.toLowerCase() === n)?.value ?? "";
@@ -83,7 +86,7 @@ export function createGmailAdapter(): EmailAdapter {
         if (!/\[[^\]]{1,40}\]/.test(subj)) continue;
         // our own outgoing mail (host or a guest equal to the sender) also lands in this inbox: skip it unless it is a genuine reply (Re:)
         if (hv("from").toLowerCase().includes(String(process.env.GMAIL_SENDER_ADDRESS).toLowerCase()) && !/^\s*(re|fwd?)\s*:/i.test(subj)) continue;
-        const m = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, { headers: auth });
+        const m = await tfetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, { headers: auth });
         if (!m.ok) continue;
         const j = (await m.json()) as any;
         const h = (n: string) => (j.payload?.headers ?? []).find((x: any) => x.name?.toLowerCase() === n)?.value ?? "";
@@ -92,7 +95,7 @@ export function createGmailAdapter(): EmailAdapter {
         const data = textPart?.body?.data ? Buffer.from(textPart.body.data, "base64url").toString("utf8") : "";
         out.push({ messageId: String(j.id), from: h("from"), subject: h("subject"), body: data, receivedAt: new Date(Number(j.internalDate) || Date.now()), threadId: j.threadId ? String(j.threadId) : null, inReplyTo: h("in-reply-to") || null });
         // mark as read so it is not fetched again (idempotency also enforced by inbound_replies.message_id unique)
-        await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}/modify`, { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ removeLabelIds: ["UNREAD"] }) });
+        await tfetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}/modify`, { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ removeLabelIds: ["UNREAD"] }) });
       }
       return out;
     },

@@ -53,7 +53,8 @@ export interface FlushResult {
   blocked: number;
 }
 
-export async function flushOutbox(sql: Sql, adapters: { dry_run: EmailAdapter; live?: () => Promise<EmailAdapter> }, limit: number): Promise<FlushResult> {
+export async function flushOutbox(sql: Sql, adapters: { dry_run: EmailAdapter; live?: () => Promise<EmailAdapter> }, limit: number, budgetMs?: number): Promise<FlushResult> {
+  const started = Date.now();
   const out: FlushResult = { sent: 0, suppressed: 0, failed: 0, blocked: 0 };
   const allow = allowlist();
   // dry_run rows are never really sent, so two set-based statements replace one round trip per row.
@@ -65,6 +66,7 @@ export async function flushOutbox(sql: Sql, adapters: { dry_run: EmailAdapter; l
   out.sent += sentDry.length;
   const rows = await sql.query<any>("select * from outbox where status = 'queued' and not dry_run order by created_at, id limit $1", [limit]);
   for (const row of rows) {
+    if (budgetMs && Date.now() - started > budgetMs) break; // out of time: the rest stays queued and the next tick sends it
     // claim the row so two overlapping ticks cannot both send it
     const claimed = await sql.query(
       "update outbox set claimed_at = now(), attempts = attempts + 1 where id = $1 and status = 'queued' and (claimed_at is null or claimed_at < now() - interval '2 minutes') returning attempts",
