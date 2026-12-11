@@ -26,26 +26,33 @@ def forms(h):
     return out
 def act(url, f, fields):
     d, h = multipart({f[0]: "", **fields}); return req(url, d, h, "POST")
+MADE = set()
+def note(j):
+    for e in (j.get('events') or []):
+        MADE.add(e['event_url'].rstrip('/').split('/')[-1])
+    if j.get('event_url'): MADE.add(j['event_url'].rstrip('/').split('/')[-1])
+    return j
 def upload(fname, demo=True):
     raw = open(os.path.join(SAMPLES, fname), "rb").read()
     d, h = multipart({"demo": "on", "replace": "on"} if demo else {"replace": "on"}, {"file": (fname, raw)})
     s, b, _ = req(B + "/api/upload", d, h, "POST")
-    try: j = json.loads(b)
+    try: j = note(json.loads(b))
     except Exception: j = {"ok": False, "errors": [b[:200]]}
     return s, j
 KIND_BACK = {"Invite": "invite", "Clarify": "clarify", "Waitlist": "waitlist", "Seat confirmed": "seat_confirmed", "Moved up": "moved_up", "Final headcount": "final_headcount", "ESCALATION": "escalation", "Caterer": "caterer", "Validation error": "validation_error", "Host notice": "host_notice"}
 _MB = {}
 def mailbox(path):
-    s, h, _ = req(B + path + "?tab=mailbox"); h = clean(h); out = []
-    rows = re.findall(r'<a href="([^"]*\?tab=(?:mailbox|emails)&amp;m=([0-9a-f-]+))"[^>]*>.*?<div class="small mute">[^<]*? · (\w+)</div></a>', h, re.S)
-    for href, mid, status in reversed(rows):
+    """Reads the Emails tab through its stable hooks: data-testid="mail-row" (data-mail-id/kind/status) and data-testid="mail-detail"."""
+    s, h, _ = req(B + path + "?tab=emails&kind=all"); h = clean(h); out = []
+    rows = re.findall(r'<a [^>]*data-testid="mail-row" data-mail-id="([0-9a-f-]+)" data-kind="([^"]*)" data-status="([^"]*)" data-guest="([^"]*)"', h)
+    for mid, kind, status, guest in reversed(rows):
         k = (path, mid)
         if k not in _MB or _MB[k]["status"] != status or status in ("queued", "sending"):
-            _, d, _ = req(B + path + "?tab=mailbox&m=" + mid); d = clean(d)
-            m = re.search(r'To ([^ ]+?) · .*?<span class="chip neutral">([^<]+)</span></p><h3[^>]*>(.*?)</h3><pre>(.*?)</pre>', d, re.S)
-            if not m: continue
-            chip = H.unescape(m.group(2)); kind = "reminder" if chip.startswith("Reminder") else KIND_BACK.get(chip, chip)
-            _MB[k] = {"subject": H.unescape(m.group(3)), "kind": kind, "status": status, "to": H.unescape(m.group(1)).strip(), "body": text(m.group(4))}
+            _, d, _ = req(B + path + "?tab=emails&kind=all&m=" + mid); d = clean(d)
+            meta = re.search(r'data-testid="mail-meta"[^>]*>(.*?)</p>', d, re.S); sub = re.search(r'data-testid="mail-subject"[^>]*>(.*?)</h3>', d, re.S); body = re.search(r"<pre>(.*?)</pre>", d, re.S)
+            if not (meta and sub and body): continue
+            to = re.search(r"To (\S+)", text(meta.group(1)))
+            _MB[k] = {"subject": H.unescape(sub.group(1)), "kind": kind, "status": status, "guest": guest, "to": to.group(1) if to else "", "body": text(body.group(1))}
         out.append(_MB[k])
     return out
 def dash(path): return "".join(req(B + path + t)[1] for t in ("", "?tab=closeout", "?tab=mailbox"))
@@ -80,14 +87,14 @@ s2, _, _ = req(GH); rec("A3", "GitHub repo opens logged-out", GH, "HTTP 200", f"
 hh = clean(h)
 rec("A5", "Upload page: labelled file input with stable id and data-testid", "GET /", 'input id="event-file" data-testid="event-file" with a visible label, a submit button, no CAPTCHA', "found" if 'id="event-file"' in hh and 'data-testid="event-file"' in hh and "<label" in hh else "missing", 'id="event-file"' in hh and 'data-testid="event-file"' in hh and 'for="event-file"' in hh and "captcha" not in hh.lower(), "home page HTML")
 tplraw = open(os.path.join(SAMPLES, "valid_02_dinner_10_guests_2_vips_tight_capacity.xlsx"), "rb").read()
-d_, h_ = multipart({"demo": "on"}, {"file": ("x.xlsx", tplraw)}); sa, ba, _ = req(B + "/api/events", d_, h_, "POST"); ja = json.loads(ba)
+d_, h_ = multipart({"demo": "on"}, {"file": ("x.xlsx", tplraw)}); sa, ba, _ = req(B + "/api/events", d_, h_, "POST"); ja = note(json.loads(ba))
 rec("A6", "POST /api/events: valid file => JSON contract", "multipart field file, valid_02 (demo=on)", "HTTP 200 {event_id: 'EV-V02', event_url, status: 'started', problems: []}", f"HTTP {sa} {json.dumps({k: ja.get(k) for k in ('event_id','status','problems')})} event_url={'yes' if ja.get('event_url') else 'no'}", sa == 200 and ja.get("event_id") == "EV-V02" and ja.get("status") == "started" and ja.get("problems") == [] and str(ja.get("event_url", "")).startswith("http"), "API response")
 bad_raw = open(os.path.join(SAMPLES, "invalid_04_one_guest_has_no_email.xlsx"), "rb").read()
 d_, h_ = multipart({"demo": "on"}, {"file": ("x.xlsx", bad_raw)}); sb, bb, _ = req(B + "/api/events", d_, h_, "POST"); jb = json.loads(bb)
 rec("A7", "POST /api/events: invalid file => HTTP 422 rejected with every problem", "multipart field file, invalid_04", "HTTP 422 {status: 'rejected', problems: [...], event_url: null}", f"HTTP {sb} status={jb.get('status')} problems={jb.get('problems')} event_url={jb.get('event_url')}", sb == 422 and jb.get("status") == "rejected" and len(jb.get("problems", [])) >= 1 and jb.get("event_url") is None, "API response")
 # C4: the same file uploaded twice = two independent events
-d_, h_ = multipart({"demo": "on"}, {"file": ("x.xlsx", tplraw)}); sc, bc, _ = req(B + "/api/events", d_, h_, "POST"); jc = json.loads(bc)
-rec("A8", "Same file uploaded twice => two independent events (C4)", "valid_02 uploaded twice", "both started; different event_url; the first is untouched (no 'still running' block)", f"HTTP {sa}/{sc}; same url={ja.get('event_url') == jc.get('event_url')}", sa == 200 and sc == 200 and ja.get("event_url") != jc.get("event_url") and ja.get("status") == jc.get("status") == "started", "two API responses")
+d_, h_ = multipart({"demo": "on"}, {"file": ("x.xlsx", tplraw)}); sc, bc, _ = req(B + "/api/events", d_, h_, "POST"); jc = note(json.loads(bc))
+rec("A8", "Same file uploaded twice => accepted as a separate event AND flagged", "valid_02 uploaded twice", "both started; different event_url; the first is untouched; the second response warns 'already uploaded' and lists duplicate_of", f"HTTP {sa}/{sc}; same url={ja.get('event_url') == jc.get('event_url')}; warnings={jc.get('warnings')}; duplicate_of={jc.get('duplicate_of')}", sa == 200 and sc == 200 and ja.get("event_url") != jc.get("event_url") and jc.get("status") == "started" and any("already uploaded" in w for w in jc.get("warnings", [])) and bool(jc.get("duplicate_of")), "two API responses")
 s3, b3, _ = req(B + "/samples/valid_01_original_template_1_guest.xlsx"); rec("A4", "Template download link works", "/samples/valid_01_original_template_1_guest.xlsx", "HTTP 200 and an xlsx (zip) file", f"HTTP {s3}, starts with {b3[:2]!r}", s3 == 200 and b3[:2] == "PK", "zip magic bytes")
 
 # ---------- B. valid uploads
@@ -142,19 +149,19 @@ path, tok, gm = start("valid_02_dinner_10_guests_2_vips_tight_capacity.xlsx")
 for g, msg in [("G003", "yes, I'll come alone, I am veg"), ("G004", "yes coming with 1 friend"), ("G005", "yes, just me"), ("G001", "yes, will bring my wife"), ("G006", "yes with my wife"), ("G007", "can't make it, sorry"), ("G008", "maybe, let me check"), ("G009", "please stop emailing me")]:
     simulate(path, tok, gm, g, msg)
 pv = preview_lines(dash(path)); mb = mailbox(path)
-def kinds(g): return [m["kind"] for m in mb if m["to"].startswith(f"guest{int(g[1:])}@")]
+def kinds(g): return [m["kind"] for m in mb if m["guest"] == g]
 rec("D2a", "Tight capacity: VIP honoured, last non-VIP waitlisted and told", "replies in order G003..G006, VIP G001 replied after non-VIPs", "G006 WAITLISTED 0 (or partial) + a waitlist mail; G001 ATTENDING 2", " / ".join(pv), "G001 | ATTENDING | 2" in pv, "preview lines")
 rec("D2b", "Decline: never emailed again", "G007 'can't make it, sorry'", "G007 only ever gets its invite", str(kinds("G007")), kinds("G007") == ["invite"], "Mailbox")
 rec("D2c", "Opt-out: no more emails", "G009 'please stop emailing me'", "G009 only gets its invite", str(kinds("G009")), kinds("G009") == ["invite"], "Mailbox")
 rec("D2d", "'Maybe' gets ONE clarifying email", "G008 'maybe, let me check'", "invite + exactly one clarify", str(kinds("G008")), kinds("G008") == ["invite", "clarify"], "Mailbox")
 simulate(path, tok, gm, "G008", "hmm still not sure")
-rec("D2e", "Still unclear: no second clarification", "G008 second unclear reply", "still exactly one clarify", str(kinds_ := [m["kind"] for m in mailbox(path) if m["to"].startswith("guest8@")]), kinds_.count("clarify") == 1, "Mailbox")
+rec("D2e", "Still unclear: no second clarification", "G008 second unclear reply", "still exactly one clarify", str(kinds_ := [m["kind"] for m in mailbox(path) if m["guest"] == "G008"]), kinds_.count("clarify") == 1, "Mailbox")
 st = run_to_close(path, tok); mb = mailbox(path); fm = finals(path); L = lines(fm) if fm else []
 total = sum(int(l.split("|")[2]) for l in L)
 rec("D2f", "Capacity never exceeded; total shown", "close", "total <= 8 (venue capacity)", f"status={st}, total={total}, lines={L}", st == "closed" and total <= 8 and f"Total headcount (including plus-ones): {total}" in fm["body"], "Final headcount email")
 rec("D2g", "Silent VIP: not counted, ESCALATION sent at close", "G002 never replied", "G002 | NO_REPLY | 0 and '[EV-V02] ESCALATION [G002]' to the host", f"{[l for l in L if l.startswith('G002')]} ; escalations={[m['subject'] for m in mb if m['kind']=='escalation']}", "G002 | NO_REPLY | 0" in L and any(m["subject"] == "[EV-V02] ESCALATION [G002]" for m in mb), "Mailbox")
-rec("D2h", "Released VIP seats promote the waitlist and the guest is told", "G006 was waitlisted", "moved_up mail to G006; G006 ATTENDING", f"{[l for l in L if l.startswith('G006')]} ; G006 mails={[m['kind'] for m in mb if m['to'].startswith('guest6@')]}", any(l.startswith("G006 | ATTENDING") for l in L) and "moved_up" in [m["kind"] for m in mb if m["to"].startswith("guest6@")], "Mailbox + Final headcount")
-rec("D2i", "Silent guests get at most 2 reminders, none after close", "G010 silent (gap 15, window 45)", "exactly 2 reminders", str([m["kind"] for m in mb if m["to"].startswith("guest10@")]), [m["kind"] for m in mb if m["to"].startswith("guest10@")].count("reminder") == 2, "Mailbox")
+rec("D2h", "Released VIP seats promote the waitlist and the guest is told", "G006 was waitlisted", "moved_up mail to G006; G006 ATTENDING", f"{[l for l in L if l.startswith('G006')]} ; G006 mails={[m['kind'] for m in mb if m['guest'] == 'G006']}", any(l.startswith("G006 | ATTENDING") for l in L) and "moved_up" in [m["kind"] for m in mb if m["guest"] == "G006"], "Mailbox + Final headcount")
+rec("D2i", "Silent guests get at most 2 reminders, none after close", "G010 silent (gap 15, window 45)", "exactly 2 reminders", str([m["kind"] for m in mb if m["guest"] == "G010"]), [m["kind"] for m in mb if m["guest"] == "G010"].count("reminder") == 2, "Mailbox")
 rec("D2j", "Declined / opted-out still show DECLINED 0", "G007, G009", "DECLINED | 0", str([l for l in L if l[:4] in ("G007", "G009")]), "G007 | DECLINED | 0" in L and "G009 | DECLINED | 0" in L, "Final headcount")
 link = approve_link(path); s, ap, _ = req(link); t = re.search(r"t=([^&\"]+)", link).group(1)
 rec("D2k", "Open escalation warning shown before the approve button", "open the approve page", "red warning naming G002 and an acknowledgement checkbox", "warning present" if "Open VIP escalation" in ap and 'name="ack"' in ap else "missing", "Open VIP escalation" in ap and 'name="ack"' in ap, "approve page HTML")
@@ -170,7 +177,7 @@ rec("D2n", "Release + acknowledge + approve: one caterer email with the total on
 
 # D3 timing
 path, tok, gm = start("valid_03_other_timing_gap20_window60_with_caterer_email.xlsx"); st = run_to_close(path, tok); mb = mailbox(path); fm = finals(path)
-rem = [m for m in mb if m["kind"] == "reminder" and m["to"].startswith("guest2@")]
+rem = [m for m in mb if m["kind"] == "reminder" and m["guest"] == "G002"]
 rec("D3a", "Other timing: gap 20 / window 60 followed (nothing hard-coded)", "no replies; jump through timers", "2 reminders per silent guest; closes; all NO_REPLY; one ESCALATION for the VIP", f"status={st}; reminders to guest2={len(rem)}; lines={lines(fm) if fm else None}; escalations={[m['subject'] for m in mb if m['kind']=='escalation']}", st == "closed" and len(rem) == 2 and fm and all(l.endswith("| NO_REPLY | 0") for l in lines(fm)) and any(m["subject"] == "[EV-V03] ESCALATION [G001]" for m in mb), "Mailbox")
 s, ap, _ = req(approve_link(path))
 rec("D3b", "caterer_email column from the sheet is used", "approve page", "shows caterer@example.com and no address box", "shown" if "caterer@example.com" in ap and 'name="caterer"' not in ap else "not shown", "caterer@example.com" in ap and 'name="caterer"' not in ap, "approve page HTML")
@@ -178,9 +185,14 @@ rec("D3b", "caterer_email column from the sheet is used", "approve page", "shows
 # D4 boundary capacity
 path, tok, gm = start("valid_04_boundary_capacity_exactly_2_seats_per_vip.xlsx")
 simulate(path, tok, gm, "G004", "yes alone"); pv = preview_lines(dash(path)); mb = mailbox(path)
-rec("D4a", "Boundary: all seats reserved for VIPs => first non-VIP is waitlisted and told", "capacity 6, 3 VIPs, G004 replies yes", "G004 WAITLISTED while VIPs silent? (preview releases VIP seats) ; a waitlist mail was sent at reply time", f"mails to G004={[m['kind'] for m in mb if m['to'].startswith('guest4@')]}", "waitlist" in [m["kind"] for m in mb if m["to"].startswith("guest4@")], "Mailbox")
+rec("D4a", "Boundary: all seats reserved for VIPs => first non-VIP is waitlisted and told", "capacity 6, 3 VIPs, G004 replies yes", "G004 WAITLISTED while VIPs silent? (preview releases VIP seats) ; a waitlist mail was sent at reply time", f"mails to G004={[m['kind'] for m in mb if m['guest'] == 'G004']}", "waitlist" in [m["kind"] for m in mb if m["guest"] == "G004"], "Mailbox")
 st = run_to_close(path, tok); fm = finals(path)
 rec("D4b", "Boundary: seats released at close promote the waitlisted guest", "VIPs silent", "G004 ATTENDING 1 and moved_up mail; 3 escalations", f"{[l for l in lines(fm) if l.startswith('G004')]}; escalations={len([m for m in mailbox(path) if m['kind']=='escalation'])}", "G004 | ATTENDING | 1" in lines(fm) and len([m for m in mailbox(path) if m["kind"] == "escalation"]) == 3, "Final headcount + Mailbox")
+
+# ---------- clean up: cancel every event this run created so no event ID stays taken on the target
+for t in MADE:
+    req(B + '/api/events/cancel', json.dumps({'token': t}).encode(), {'Content-Type': 'application/json'}, 'POST')
+print(f'cleaned up {len(MADE)} test events')
 
 # ---------- report
 npass = sum(1 for r in R if r[5] == "PASS"); nfail = sum(1 for r in R if r[5] == "FAIL")

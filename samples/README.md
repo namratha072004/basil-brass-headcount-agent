@@ -11,7 +11,7 @@ All addresses use example.com (reserved, never delivered). Download from the liv
 | `valid_04_boundary_capacity_exactly_2_seats_per_vip.xlsx` | Accepted (boundary). Capacity 6 = exactly 2 seats x 3 VIPs. |
 | `valid_05_boundary_120_guests_window_120.xlsx` | Accepted (boundary). 120 guests (10 VIPs), capacity 100, window exactly 120 minutes: no warning. |
 | `valid_06_window_over_120_minutes_warning_only.xlsx` | Accepted with a WARNING only: window is 180 minutes (owner expects a result within two hours). |
-| `valid_08_two_events_in_one_file.xlsx` | Accepted. Two events (EV-M01, EV-M02) in one file; the Guests sheet has an event_id column saying who is invited to which. Both start. |
+| `valid_08_two_events_in_one_file.xlsx` | Accepted ONLY when `ALLOW_MULTI_EVENT_FILE=true` (off by default: one file is one event, so the default server rejects it and the home page lists `invalid_15` instead). Two events (EV-M01, EV-M02) in one file; the Guests sheet has an event_id column saying who is invited to which. Both start. |
 | `valid_07_vip_values_mixed_case_and_blank.xlsx` | Accepted. VIP column written as yes / NO / blank / YES: case-insensitive, blank = No. |
 
 ## Invalid files: must be rejected (host told, NOTHING sent to any guest)

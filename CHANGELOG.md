@@ -3,6 +3,12 @@ All notable changes to this project are recorded here, newest first. Format: Kee
 
 ## [Unreleased]
 
+### Fixed (mentor feedback: automated testing failed, 2026-12-11)
+- ROOT CAUSE: the unique-event-ID rule (2026-12-01) refused every upload whose event_id already existed. Earlier test runs left events with the sample IDs on production, so EVERY valid sample file (EV-01, EV-V02 to EV-V07) was refused with a 422 for any new tester (confirmed by probing the live site). An automated tester that re-uploads the same file also failed.
+- Decision (owner, 2026-12-11): a repeated event ID is now FLAGGED, not blocked. The upload starts a separate event (original case rule C4), the response carries `warnings` ("Event ID X was already uploaded (...). This upload started a separate event...") and `duplicate_of`, the board shows a yellow "Same event ID" banner with a link to All events, and the earlier event can still be cancelled from its Settings tab. The same ID twice inside ONE file is still refused. The `ALLOW_DUPLICATE_EVENT_ID` test escape hatch is gone (config, tests, CI).
+- Emails tab: stable machine hooks for scripted and AI testers (`data-testid="mail-row"` with data-mail-id/kind/status/guest, `mail-detail`, `mail-meta`, `mail-subject`). `evals/external_uat.py` now reads them (the old pattern broke when the list links gained `kind=`), expects the new duplicate behaviour (A8), and cancels every event it created so no ID stays taken on the target.
+- Tests: `tests/duplicate-event.test.ts` rewritten (5 tests). 180 unit, 37 evals, external script 53/53 against a fresh production build.
+
 ### Added (owner request, 2026-12-03): Edit guest list
 - New sidebar item "Edit guest list" (tab `?tab=edit`). The host can remove a guest, add a guest or a VIP (invite queued now, normal reminders), and make a guest a VIP or a regular guest. Why: a VIP asked for a 3rd seat while the last open seat belonged to a confirmed guest; the app (correctly) refused to take that seat and there was no way to remove the guest. How: `src/lib/engine/guestlist.ts` (`removeGuest`, `addGuest`, `setVip`), actions in `src/app/e/[token]/actions.ts`, tab in `page.tsx`, new column `guests.removed_by_host` (additive migration).
 - A removed guest is treated like a decliner: `do_not_contact` row, queued mail suppressed, reminders cancelled, open escalation/review items resolved, seats freed and waitlisted guests moved up (and told). Nobody is told they were removed: the host does that. A removed VIP stops reserving two seats.

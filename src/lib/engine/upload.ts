@@ -1,5 +1,4 @@
 // Event Host -> Excel Intake. The ONLY trigger. Bad file: host told, NOTHING to guests.
-import { allowDuplicateEventId } from "../config";
 import type { Sql } from "../db/sql";
 import { dryRunAdapter, type EmailAdapter } from "../email/adapter";
 import { parseWorkbook, validateIntake, type IntakeResult } from "../intake/validate";
@@ -20,7 +19,7 @@ export interface UploadResult {
   dashboardUrl?: string;
   /** Every event the file started (a file may hold several). eventPk/eventId/dashboardUrl above are the first. */
   events?: { eventId: string; eventPk: string; dashboardUrl: string }[];
-  /** Set when the upload was refused because the event_id already exists: which events (the route only reveals the host's own). */
+  /** Earlier events that have the same event_id as an upload (the upload still started; the route only reveals the host's own). */
   duplicates?: { eventId: string; token: string; status: string; name: string }[];
 }
 
@@ -55,27 +54,32 @@ export async function handleUpload(
     return { ok: false, errors: result.errors, warnings: result.warnings, hostNotified };
   }
 
-  // Event IDs are unique: the same ID twice would mix up replies, subjects and the caterer email. Stopped events free their ID.
-  if (!allowDuplicateEventId()) {
-    const dups: string[] = []; const dupEvents: { eventId: string; token: string; status: string; name: string }[] = [];
-    const seen = new Set<string>();
-    for (const plan of result.plans ?? [{ event: result.event, guests: result.guests }]) {
-      const id = plan.event.eventId.trim();
-      const rows = await sql.query<any>("select status, dashboard_token, event_name from events where lower(trim(event_id)) = lower($1) and status not in ('stopped','replaced') order by started_at desc limit 1", [id]);
-      if (rows.length) dups.push(`Event ID ${id} was already uploaded (it is ${rows[0].status === "running" ? "still running" : rows[0].status === "closed" ? "waiting for your approval" : rows[0].status}). Every event needs its own ID. To start it again, stop the earlier event in its Settings tab first, or change the event_id in the file.`);
-      if (rows.length) dupEvents.push({ eventId: id, token: rows[0].dashboard_token, status: rows[0].status, name: rows[0].event_name });
-      else if (seen.has(id.toLowerCase())) dups.push(`Event ID ${id} appears twice in this file. Every event needs its own ID.`);
-      seen.add(id.toLowerCase());
-    }
-    if (dups.length) {
-      await audit(sql, null, "error", "duplicate_event_id", `Upload rejected: ${dups.join(" | ")}`);
-      return { ok: false, errors: dups, warnings: result.warnings, hostNotified: false, eventId: result.event.eventId, duplicates: dupEvents };
+  // A repeated event ID is FLAGGED, not refused (owner decision 2026-12-11, after an automated tester was blocked by leftover test events).
+  // The upload starts a separate event (case rule C4: nothing is shared with or overwritten in the earlier one) and the host is told, on screen and in the
+  // API response, which earlier event has the same ID and how to cancel it. The same ID twice inside ONE file is still refused: replies could not be told apart.
+  const dupNotes: string[] = []; const dupEvents: { eventId: string; token: string; status: string; name: string }[] = [];
+  const seen = new Set<string>(); const inFile: string[] = [];
+  for (const plan of result.plans ?? [{ event: result.event, guests: result.guests }]) {
+    const id = plan.event.eventId.trim();
+    if (seen.has(id.toLowerCase())) inFile.push(`Event ID ${id} appears twice in this file. Every event in one file needs its own ID.`);
+    seen.add(id.toLowerCase());
+    const rows = await sql.query<any>("select status, dashboard_token, event_name from events where lower(trim(event_id)) = lower($1) and status not in ('stopped','replaced') order by started_at desc limit 1", [id]);
+    if (rows.length) {
+      const st = rows[0].status === "running" ? "still running" : rows[0].status === "closed" ? "waiting for approval" : rows[0].status;
+      dupNotes.push(`Event ID ${id} was already uploaded (${rows[0].event_name}, ${st}). This upload started a separate event with the same ID. If the earlier one was a mistake, cancel it from its Settings tab.`);
+      dupEvents.push({ eventId: id, token: rows[0].dashboard_token, status: rows[0].status, name: rows[0].event_name });
     }
   }
+  if (inFile.length) {
+    await audit(sql, null, "error", "duplicate_event_id", `Upload rejected: ${inFile.join(" | ")}`);
+    return { ok: false, errors: inFile, warnings: result.warnings, hostNotified: false, eventId: result.event.eventId };
+  }
+  if (dupNotes.length) await audit(sql, null, "warn", "duplicate_event_id", dupNotes.join(" | "));
+  const allWarnings = [...result.warnings, ...dupNotes];
 
   const started: { eventId: string; eventPk: string; dashboardUrl: string }[] = [];
   for (const plan of result.plans ?? [{ event: result.event, guests: result.guests }]) {
-  const created = await createEvent(sql, plan.event, plan.guests, { now: opts.now, emailMode: opts.emailMode, warnings: result.warnings });
+  const created = await createEvent(sql, plan.event, plan.guests, { now: opts.now, emailMode: opts.emailMode, warnings: allWarnings });
   // Every guest is emailed ONCE at the start (case rule 2). Queued first, then drained (live drains over a few ticks).
   const guestRows = await sql.query<any>("select g.id, c.name, c.email from guests g join guest_contacts c on c.guest_pk = g.id where g.event_pk = $1 order by g.position", [created.pk]);
   // One set-based insert (same idempotency key as queueMail: event, guest, kind, sequence). Nobody is on a do-not-contact list at the start.
@@ -88,5 +92,5 @@ export async function handleUpload(
   started.push({ eventId: plan.event.eventId, eventPk: created.pk, dashboardUrl: `${baseUrl()}/e/${created.dashboardToken}` });
   }
   const first = started[0]!;
-  return { ok: true, errors: [], warnings: result.warnings, hostNotified: false, eventPk: first.eventPk, eventId: first.eventId, dashboardUrl: first.dashboardUrl, events: started };
+  return { ok: true, errors: [], warnings: allWarnings, hostNotified: false, eventPk: first.eventPk, eventId: first.eventId, dashboardUrl: first.dashboardUrl, events: started, duplicates: dupEvents };
 }

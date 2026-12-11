@@ -11,7 +11,7 @@ const MAX_BYTES = 5_000_000;
 /**
  * POST /api/events  (multipart/form-data, the Excel file in the field "file"). The upload IS the trigger (D10).
  * The server's mode decides (EMAIL_MODE; live in production). demo=on sends nothing. In live mode only ALLOWED_RECIPIENTS may receive mail; others are BLOCKED and alerted.
- * 200: { event_id, event_url, status: "started", problems: [], warnings: [], events: [...] }  (a file may hold several events; event_id/event_url are the first, `events` lists all)
+ * 200: { event_id, event_url, status: "started", problems: [], warnings: [], duplicate_of: [], events: [...] }  (a repeated event_id is accepted as a separate event and flagged in warnings + duplicate_of)  (a file may hold several events; event_id/event_url are the first, `events` lists all)
  * 422: { event_id, event_url: null, status: "rejected", problems: [every problem], ... }  and NOTHING was sent to any guest.
  */
 export async function POST(req: Request) {
@@ -41,7 +41,7 @@ export async function POST(req: Request) {
     const toks = (r.events ?? []).map((e) => new URL(e.dashboardUrl).pathname.split("/").pop()!);
     const res = NextResponse.json({
       event_id: r.eventId, event_url: r.dashboardUrl, status: "started", problems: [], warnings: r.warnings, mode,
-      ok: true, errors: [], hostNotified: false, events: (r.events ?? []).map((e) => ({ event_id: e.eventId, event_url: e.dashboardUrl, path: new URL(e.dashboardUrl).pathname })), eventPk: r.eventPk, dashboardUrl: r.dashboardUrl, path: new URL(r.dashboardUrl!).pathname,
+      ok: true, errors: [], hostNotified: false, duplicate_of: (r.duplicates ?? []).map((d) => ({ event_id: d.eventId, name: d.name, status: d.status })), events: (r.events ?? []).map((e) => ({ event_id: e.eventId, event_url: e.dashboardUrl, path: new URL(e.dashboardUrl).pathname })), eventPk: r.eventPk, dashboardUrl: r.dashboardUrl, path: new URL(r.dashboardUrl!).pathname,
     });
     res.cookies.set("my_events", JSON.stringify([...toks, ...mine.filter((x) => !toks.includes(x))].slice(0, 40)), { path: "/", maxAge: 31536000, sameSite: "lax" });
     return res;

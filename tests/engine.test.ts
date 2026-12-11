@@ -53,8 +53,7 @@ describe("upload and bad files (evals 1 to 5)", () => {
     expect((await sql.query("select 1 from audit_log where level = 'error'")).length).toBeGreaterThan(0);
   });
 
-  it("C4: uploading the same file twice makes two independent events; the second changes nothing in the first (only when duplicates are allowed; by default the ID is unique, see tests/duplicate-event.test.ts)", async () => {
-    process.env.ALLOW_DUPLICATE_EVENT_ID = "true"; try {
+  it("C4: uploading the same file twice makes two independent events; the second changes nothing in the first (the repeat is flagged with a warning, see tests/duplicate-event.test.ts)", async () => {
     const w = await setup({ guests: guests(2), event: ev(10) });
     const before = (await mails(w)).length;
     const r = await handleUpload(w.sql, makeWorkbook({ guests: guests(2), event: ev(10) }), { now: w.t0, emailMode: "dry_run" });
@@ -63,7 +62,6 @@ describe("upload and bad files (evals 1 to 5)", () => {
     expect((await mails(w)).length).toBe(before + 2); // only the new event's 2 invites were added
     expect((await w.sql.query<any>("select status from events where id = $1", [w.eventPk]))[0].status).toBe("running");
     expect((await w.sql.query<any>("select count(*)::int n from outbox where event_pk = $1", [w.eventPk]))[0].n).toBe(2);
-    } finally { delete process.env.ALLOW_DUPLICATE_EVENT_ID; }
   });
 });
 
@@ -345,7 +343,6 @@ describe("case ceiling: 120 guests (found by the external test run: the upload t
 });
 
 describe("C4: the same file uploaded several times never mixes events (found by the external run: replies were ambiguous)", () => {
-  beforeAll(() => { process.env.ALLOW_DUPLICATE_EVENT_ID = "true"; }); afterAll(() => { delete process.env.ALLOW_DUPLICATE_EVENT_ID; });
   async function twice() {
     const w = await setup({ guests: guests(2), event: ev(10), replies: { "yes alone": P({ attendance: "coming", plus_ones: 0, people: [{ diet: "veg", allergy: null }] }) } });
     const r2 = await handleUpload(w.sql, makeWorkbook({ guests: guests(2), event: ev(10) }), { now: w.t0, emailMode: "dry_run" });
