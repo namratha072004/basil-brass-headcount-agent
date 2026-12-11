@@ -18,7 +18,9 @@ export async function POST(req: Request) {
   const reject = (problems: string[], code: number, extra: Record<string, unknown> = {}) =>
     NextResponse.json({ event_id: null, event_url: null, status: "rejected", problems, warnings: [], ok: false, errors: problems, ...extra }, { status: code });
   try {
-    const form = await req.formData();
+    let form: FormData;
+    try { form = await req.formData(); } // a JSON body, an empty body or a broken multipart request is the caller's mistake, not a server error
+    catch { return reject(["The request must be multipart/form-data with the Excel file in the field named \"file\" (for example: curl -F file=@guests.xlsx -F demo=on <url>/api/events)."], 415); }
     const file = form.get("file");
     if (!(file instanceof File) || file.size === 0) return reject(["No file was uploaded. Send the Excel file in the multipart field named \"file\"."], 400);
     if (file.size > MAX_BYTES) return reject(["The file is larger than 5 MB."], 400);

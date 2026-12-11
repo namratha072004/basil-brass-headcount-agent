@@ -7,7 +7,9 @@ export const dynamic = "force-dynamic";
 
 /** Validate only: tells the host what the file contains (or exactly what is wrong) BEFORE anything starts. Sends nothing, stores nothing. */
 export async function POST(req: Request) {
-  const form = await req.formData(); const file = form.get("file");
+  let form: FormData;
+  try { form = await req.formData(); } catch { return NextResponse.json({ valid: false, problems: ["The request must be multipart/form-data with the Excel file in the field named \"file\"."], warnings: [] }, { status: 415 }); }
+  const file = form.get("file");
   if (!(file instanceof File) || file.size === 0) return NextResponse.json({ valid: false, problems: ["No file was uploaded."], warnings: [] }, { status: 400 });
   const buf = Buffer.from(await file.arrayBuffer()); const r = validateIntake(parseWorkbook(buf));
   if (!r.ok || !r.plans) return NextResponse.json({ valid: false, problems: r.errors, warnings: r.warnings }, { status: 422 });
