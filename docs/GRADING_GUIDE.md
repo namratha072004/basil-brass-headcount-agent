@@ -4,12 +4,10 @@ Live app: https://basil-brass-headcount-agent.vercel.app. Repo: https://github.c
 
 ## 1. See the flow (3 minutes)
 1. Open the live link. Greeting page, then "How it works", then **Upload your guest list**. Download a file from "Test spreadsheets" (e.g. `valid_02_dinner_10_guests_2_vips_tight_capacity.xlsx`).
-2. Tick **Demo mode** (nothing is emailed) and upload. You land in the event workspace: **Guests & headcount**, **Host alerts**, **Emails**, **Settings**, plus the **Report page**.
+2. Upload it (the sample files use example.com addresses, which never deliver real mail). You land in the event workspace: **Guests & headcount**, **Host alerts**, **Emails**, **Settings**, plus the **Report page**.
 3. In **Emails**, use "Simulate guest reply" to type a reply in your own words (e.g. "yes, bringing my wife, both Jain, she is allergic to peanuts"). Watch the seat confirmation email appear and the headcount change.
 4. On the board press **Jump to next timer** until the window closes. Check the **Final headcount** email (lines exactly `G001 | ATTENDING | 2`), the **ESCALATION** email for any silent VIP, and the **Report page**.
 5. Press **Approve and send to caterer**, tick the acknowledgement if a VIP was silent, type any caterer address, confirm. ONE email with the total only is created; pressing again sends nothing.
-
-Without Demo mode the app is in **live** mode: real Gmail, but only to addresses on the owner's allowed list; any other address is shown as BLOCKED. The upload form shows how many real emails would go out and asks for one confirmation first.
 
 ## 2. Try to break it (3 minutes)
 Upload the `invalid_*` files: each is rejected with sheet, row and column, and "Nothing was sent to any guest". Try a two-event file (rejected: one file is one event), a non-Excel file, a name like `<img src=x onerror=alert(1)>`.

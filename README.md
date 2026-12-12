@@ -10,8 +10,8 @@ Live app: https://basil-brass-headcount-agent.vercel.app (no login). Repo: https
 Timers, reminders, suppression, matching, seat allocation, the tally and every email text are code and fixed templates (`src/lib/templates.ts`). The Reply Reader (Gemini) reads only the text of a guest's reply and returns strict JSON; it never sees a name or an email address and it never writes an email. "Unclear" is a valid answer.
 
 ## Modes: the server decides (live in production)
-- **Live (production default):** the server runs with `EMAIL_MODE=live`, so an upload sends real Gmail. This is deliberate: the professor's automated tester cannot tick a "Demo mode" box. In the upload form you see how many real emails go out and to whom and confirm once. **Safety net:** a send to an address that is not on `ALLOWED_RECIPIENTS` is BLOCKED (recorded in the outbox, shown in the Emails tab, alerted to the host). An empty list sends nothing; `*` opens it for every address (the owner's deliberate choice).
-- **Demo (optional):** tick "Demo mode" on the upload page, or send `demo=on` to the API: nothing is sent, emails are written to the Emails tab, replies are typed into the Simulate form, "Tick now" and "Jump to next timer" move time forward. A server without `EMAIL_MODE=live` is always demo.
+- **Live (production default):** the server runs with `EMAIL_MODE=live`. A valid upload starts at once and its emails are real Gmail; there is no Demo checkbox and no confirmation step. This is deliberate: the professor's automated tester cannot tick boxes. **Safety net:** a send to an address that is not on `ALLOWED_RECIPIENTS` is BLOCKED (recorded in the outbox, shown in the Emails tab, alerted to the host). An empty list sends nothing. Production allows every address (`*`) by the owner's choice.
+- **Demo (local runs only):** `npm run dev`, or any server without `EMAIL_MODE=live`, runs in demo mode: nothing is sent, emails are written to the Emails tab, replies are typed into the Simulate form, "Tick now" and "Jump to next timer" move time forward. The API also accepts `demo=on`, used only by the test scripts.
 
 ## Run locally
 ```
@@ -47,6 +47,9 @@ CI runs typecheck, tests and evals (blocking), then end-to-end and smoke (non-bl
 - Gmail OAuth keys and the Gemini key live only in Vercel env; never commit them.
 - Record the one-minute demo video; delete the paused Supabase project in its dashboard.
 - Optional: set `ALLOW_MULTI_EVENT_FILE=true` to accept several events in one file (default off: one file is one event).
+
+## Known limits
+- The host Fix button for a misread reply is not built (the host can see the reply and decide).
 
 ## Where things are
 `src/lib/engine` (tick, replies, seats, close, approve, upload), `src/lib/logic` (pure seat allocator, tally, reasons), `src/lib/intake` (validation), `src/lib/email` (adapters, allowlist), `src/lib/reader` (the only AI), `src/app` (screens and routes), `evals/`, `tests/`, `docs/` (PROJECT_CONTEXT, GUARDRAILS, GAP_AUDIT, ARCHITECTURE, COST, RUNBOOK, DEPLOYMENT, decisions/), `prompts/` (versioned Reply Reader prompt), `samples/` (test spreadsheets).
