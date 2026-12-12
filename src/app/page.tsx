@@ -44,7 +44,7 @@ export default async function Home() {
       <h2 id="h-new" className="big2">Upload your guest list</h2>
       <p className="mute upl-lead">One file is one event{multi ? " (this server also accepts several events in one file)" : ""}. Upload it and everything starts. You approve the final headcount.</p>
       {mode === "live"
-        ? <div className="banner bad"><b>Live.</b><span>Real emails will be sent. You confirm once before anything goes out.</span></div>
+        ? <div className="banner bad"><b>Live.</b><span>Real emails are sent to the guests as soon as the file is accepted.</span></div>
         : <div className="banner info"><b>Demo mode.</b><span>Emails are written to the Emails tab. None are sent.</span></div>}
       {readerProvider() === "mock" && <div className="banner warn"><b>Mock reader.</b><span>Replies are read by keyword rules, not the AI. Testing only.</span></div>}
       <UploadForm live={mode === "live"} />

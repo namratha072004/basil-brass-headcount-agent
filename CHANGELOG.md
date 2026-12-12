@@ -3,6 +3,12 @@ All notable changes to this project are recorded here, newest first. Format: Kee
 
 ## [Unreleased]
 
+### Changed (owner decision, 2026-12-12): upload confirmation step removed
+- What: the two-step upload (check the file, then tick "I confirm: N real emails will be sent") is gone. A valid file starts the event at once on every server mode. Gmail code and ALLOWED_RECIPIENTS are untouched.
+- Why: owner request, "remove all the blocks when AI tests": an automated tester cannot be expected to find and tick a confirmation.
+- How: `src/app/UploadForm.tsx` (no validate-first branch, no confirm card), banner text in `src/app/page.tsx`; `ui-tests/live-form.pw.ts` deleted (it tested the removed step). `/api/events/validate` still exists but the form no longer calls it.
+- Guardrail moved: docs/GUARDRAILS.md row on the live confirmation. Risk: a wrong or fake address in an uploaded file is emailed at once (set ALLOWED_RECIPIENTS to limit this). Revert: restore the validate-first branch and confirm block in UploadForm.tsx.
+
 ### Changed (owner decision, 2026-12-12): Demo mode option removed from the upload form
 - What: the "Demo mode: send no real emails" checkbox is gone from the upload page. On a live server every upload now runs live (host sees the file summary and confirms once before any email goes out). On a server with live email off, the page still shows a DEMO badge and nothing is sent.
 - Why: the owner asked to remove the option. Tick-box copy in the banner, help text and header tooltip was removed too.

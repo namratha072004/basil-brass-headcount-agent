@@ -25,19 +25,12 @@ export default function UploadForm({ live }: { live: boolean }) {
   const [hasFile, setHasFile] = useState(false);
   const [over, setOver] = useState(false);
   const clear = () => { setPhase("upload"); if (fileRef.current) fileRef.current.value = ""; setHasFile(false); setProblems(null); setWarnings([]); setCard(null); setCards([]); };
-  const real = live; // owner decision 2026-12-12: no Demo option in the UI; a live server always runs live // the host must see the file summary and confirm once
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget; const fd = new FormData(form);
     setBusy(true); setProblems(null); setNote(null); setCancellable([]); setPhase("check");
     try {
-      if (real && !card) { // step 1 (live only): validate, show the card, start nothing
-        const r = await fetch("/api/events/validate", { method: "POST", body: fd }); const j: Check = await r.json();
-        setWarnings(j.warnings ?? []);
-        if (!j.valid) { setProblems(j.problems); setPhase("failed"); return; }
-        setCards(j.summaries ?? [j.summary!]); setCard(j.summary!); setLiveInfo(j.live ?? null); setPhase("start"); return;
-      }
       const r = await fetch("/api/events", { method: "POST", body: fd }); const j = await r.json();
       if (j.status === "started" && j.path) { setPhase("start"); window.location.href = (j.events?.length ?? 1) > 1 ? "/events" : j.path; return; }
       setProblems(j.problems ?? j.errors ?? ["Upload failed"]); setCancellable(j.cancellable ?? []); setWarnings(j.warnings ?? []); setPhase("failed");
@@ -61,7 +54,7 @@ export default function UploadForm({ live }: { live: boolean }) {
       <p className="small mute" style={{ margin: "8px 0 0" }}>Drag the file here, or choose it. Excel (.xlsx) with the sheets Guests and Event.</p></div>
       {(hasFile || problems || card) && <p style={{ margin: "6px 0 0" }}><button type="button" className="sec" onClick={clear} data-testid="remove-file">Remove file and start over</button></p>}
       <p className="small mute" style={{ margin: 0 }}>Not sure what it looks like? <a href="/BasilBrass_Input_Template.xlsx">Download the template</a>.</p>
-      <p className="small" style={{ margin: "4px 0 0" }}><span className={!live ? "badge dry" : "badge live"} data-testid="upload-mode">{!live ? "DEMO" : "LIVE"}</span> {!live ? "Live email is off on this server, so no real email will be sent." : "Real emails will be sent after you confirm."}</p>
+      <p className="small" style={{ margin: "4px 0 0" }}><span className={!live ? "badge dry" : "badge live"} data-testid="upload-mode">{!live ? "DEMO" : "LIVE"}</span> {!live ? "Live email is off on this server, so no real email will be sent." : "Real emails are sent as soon as the file is accepted."}</p>
 
       {problems && (
         <div className="banner bad" role="alert"><b>Not accepted.</b>
@@ -73,24 +66,10 @@ export default function UploadForm({ live }: { live: boolean }) {
       )}
       {warnings.length > 0 && <div className="banner warn"><b>Note.</b><ul>{warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></div>}
 
-      {card && (<>
-        {cards.length > 1 && <p className="small"><b>This file holds {cards.length} events.</b> Each one starts on its own.</p>}
-        {cards.map((card) => (
-        <div className="card" key={card.eventId} style={{ background: "var(--paper)" }} data-testid="validation-card">
-          <h2 style={{ marginTop: 0 }}>{card.eventName} <span className="chip neutral">[{card.eventId}]</span></h2>
-          <div className="row">
-            <div className="tile"><span className="v num">{card.guests}</span><span className="l">Guests</span></div><div className="tile"><span className="v num">{card.capacity}</span><span className="l">Capacity</span></div>
-            <div className="tile"><span className="v num">{card.vips}</span><span className="l">VIPs</span></div><div className="tile"><span className="v num">{card.reservedSeats}</span><span className="l">Seats reserved for VIPs</span></div><div className="tile"><span className="v num">{card.openSeats}</span><span className="l">Open seats</span></div>
-          </div>
-          <p className="small" style={{ marginBottom: 0 }}>Host: <b>{card.hostEmail}</b>{card.catererEmail ? <> · Caterer: <b>{card.catererEmail}</b></> : " · Caterer address: you type it when you approve"}</p>
-          <p className="small mute" style={{ marginBottom: 0 }}>If you start now: invitations at {hhmm(now)}, a reminder every {card.gap} min (at most two, only before the window closes), window closes at {hhmm(new Date(now.getTime() + card.window * 60_000))} ({card.window} min).</p>
-        </div>
-        ))}
-          <label className="inline"><input type="checkbox" required data-testid="confirm-live" /> I confirm: {liveInfo?.emailCount ?? totalGuests} real email{(liveInfo?.emailCount ?? totalGuests) === 1 ? "" : "s"} will be sent{liveInfo?.firstAddresses?.length ? <>, starting with <b>{liveInfo.firstAddresses.join(", ")}</b>{(liveInfo.emailCount > 3) ? ` and ${liveInfo.emailCount - 3} more` : ""}</> : ""}. They cannot be recalled.{liveInfo?.allowlistEmpty ? <b> ALLOWED_RECIPIENTS is empty: nothing will be sent.</b> : liveInfo?.blockedCount ? <b> {liveInfo.blockedCount} of them are not on ALLOWED_RECIPIENTS and will be blocked.</b> : null}</label>
-      </>)}
+
 
       <p style={{ marginBottom: 0 }}>
-        <button disabled={busy} data-testid="upload-submit">{busy ? "Working…" : real ? (card ? `Send invitations to ${totalGuests} guests` : "Check the file") : "Upload and start"}</button>
+        <button disabled={busy} data-testid="upload-submit">{busy ? "Working…" : "Upload and start"}</button>
       </p>
     </form>
   );
