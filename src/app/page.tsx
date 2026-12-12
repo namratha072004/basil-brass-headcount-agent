@@ -44,7 +44,7 @@ export default async function Home() {
       <h2 id="h-new" className="big2">Upload your guest list</h2>
       <p className="mute upl-lead">One file is one event{multi ? " (this server also accepts several events in one file)" : ""}. Upload it and everything starts. You approve the final headcount.</p>
       {mode === "live"
-        ? <div className="banner bad"><b>Live.</b><span>Real emails will be sent. You confirm once before anything goes out. Tick &quot;Demo mode&quot; to send nothing.</span></div>
+        ? <div className="banner bad"><b>Live.</b><span>Real emails will be sent. You confirm once before anything goes out.</span></div>
         : <div className="banner info"><b>Demo mode.</b><span>Emails are written to the Emails tab. None are sent.</span></div>}
       {readerProvider() === "mock" && <div className="banner warn"><b>Mock reader.</b><span>Replies are read by keyword rules, not the AI. Testing only.</span></div>}
       <UploadForm live={mode === "live"} />
@@ -58,7 +58,7 @@ export default async function Home() {
           <div className="row">{recent.map((e) => <a key={e.dashboard_token} className="card eventcard" href={`/e/${e.dashboard_token}`} style={{ margin: 0 }}><b>{e.event_name}</b><div className="small mute"><span className="num">{e.event_id}</span> · {e.status === "running" ? "Running" : e.status === "approved" ? "Approved" : "Closed"}</div><div className="small mute">{e.seats} / {e.venue_capacity} seats · {fmtDT(e.started_at, tz)}</div></a>)}</div></section>)}
 
       <details className="card"><summary><b>Test spreadsheets</b> (download, then upload above)</summary>
-        <p className="mute">Valid files are accepted and can be run end to end. Invalid files are rejected: you are told what is wrong and nothing is sent to any guest. Tick &quot;Demo mode&quot; to run them without real email.</p>
+        <p className="mute">Valid files are accepted and can be run end to end. Invalid files are rejected: you are told what is wrong and nothing is sent to any guest.</p>
         <div className="grid2"><div><h3>Valid (accepted)</h3><ul>{(multi ? [...VALID, "valid_08_two_events_in_one_file.xlsx"] : VALID).map((f) => <li key={f}><a href={`/samples/${f}`}>{f}</a> <small className="mute">{nice(f)}</small></li>)}</ul></div>
           <div><h3>Invalid (rejected)</h3><ul>{(multi ? INVALID : [...INVALID, "invalid_15_two_events_in_one_file_when_multi_event_is_off.xlsx"]).map((f) => <li key={f}><a href={`/samples/${f}`}>{f}</a> <small className="mute">{nice(f)}</small></li>)}</ul></div></div>
         <p className="small mute">Each file&apos;s expected outcome is listed in samples/README.md in the repository.</p>

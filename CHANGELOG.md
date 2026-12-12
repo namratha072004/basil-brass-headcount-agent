@@ -3,6 +3,14 @@ All notable changes to this project are recorded here, newest first. Format: Kee
 
 ## [Unreleased]
 
+### Changed (owner decision, 2026-12-12): Demo mode option removed from the upload form
+- What: the "Demo mode: send no real emails" checkbox is gone from the upload page. On a live server every upload now runs live (host sees the file summary and confirms once before any email goes out). On a server with live email off, the page still shows a DEMO badge and nothing is sent.
+- Why: the owner asked to remove the option. Tick-box copy in the banner, help text and header tooltip was removed too.
+- How: `src/app/UploadForm.tsx` (`real = live`), `src/app/page.tsx`, `src/components/HeaderMode.tsx`; Playwright tests no longer click the checkbox (`ui-tests/*.pw.ts`).
+- Not removed: the server API still accepts `demo=on` (used only by my scripts and smoke checks so tests never email anyone). It is not reachable from the UI.
+- Guardrails: the one-time confirm step and ALLOWED_RECIPIENTS are unchanged. Risk to know: any upload on a live server now emails the guests in the file after confirmation.
+- Revert: restore the checkbox block in UploadForm.tsx.
+
 ### Fixed (mentor feedback: automated testing failed, 2026-12-11)
 - ROOT CAUSE: the unique-event-ID rule (2026-12-01) refused every upload whose event_id already existed. Earlier test runs left events with the sample IDs on production, so EVERY valid sample file (EV-01, EV-V02 to EV-V07) was refused with a 422 for any new tester (confirmed by probing the live site). An automated tester that re-uploads the same file also failed.
 - Decision (owner, 2026-12-11): a repeated event ID is now FLAGGED, not blocked. The upload starts a separate event (original case rule C4), the response carries `warnings` ("Event ID X was already uploaded (...). This upload started a separate event...") and `duplicate_of`, the board shows a yellow "Same event ID" banner with a link to All events, and the earlier event can still be cancelled from its Settings tab. The same ID twice inside ONE file is still refused. The `ALLOW_DUPLICATE_EVENT_ID` test escape hatch is gone (config, tests, CI).

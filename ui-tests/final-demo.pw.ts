@@ -12,7 +12,7 @@ test.describe("final demo check (EV-01)", () => {
   test("upload, replies, close, final headcount, report, approve", async ({ page }, info) => {
     if (info.project.name !== "desktop") test.skip();
     await page.goto("/");
-    await expect(page.getByLabel(/Demo mode/)).toBeChecked(); await expect(page.getByTestId("upload-mode")).toHaveText("DEMO");
+    await expect(page.getByLabel(/Demo mode/)).toHaveCount(0); await expect(page.getByTestId("upload-mode")).toHaveText("DEMO");
     await page.getByTestId("event-file").setInputFiles(FILE);
     await page.getByTestId("upload-submit").click(); await page.waitForURL(/\/e\//, { timeout: 90_000 });
     const url = new URL(page.url()).pathname;

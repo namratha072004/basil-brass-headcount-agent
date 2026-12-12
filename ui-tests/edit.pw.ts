@@ -6,7 +6,6 @@ const SAMPLES = path.join(__dirname, "..", "public", "samples");
 
 test("Edit guest list: sidebar link, add a VIP, make someone a VIP, remove a guest, axe clean", async ({ page }, info) => {
   await page.goto("/");
-  await page.getByLabel(/Demo mode/).check();
   await page.getByTestId("event-file").setInputFiles(path.join(SAMPLES, "valid_03_other_timing_gap20_window60_with_caterer_email.xlsx"));
   await page.getByTestId("upload-submit").click();
   await page.waitForURL(/\/e\//);

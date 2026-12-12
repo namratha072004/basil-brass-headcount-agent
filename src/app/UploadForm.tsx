@@ -19,14 +19,13 @@ export default function UploadForm({ live }: { live: boolean }) {
   const [card, setCard] = useState<Summary | null>(null);
   const [cards, setCards] = useState<Summary[]>([]);
   const totalGuests = cards.reduce((n, c) => n + c.guests, 0);
-  const [demo, setDemo] = useState(false); // owner decision: live is the default where the server is live; Demo is an option
   const [liveInfo, setLiveInfo] = useState<Check["live"]>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [phase, setPhase] = useState<"upload" | "check" | "failed" | "start">("upload"); // the three visible steps
   const [hasFile, setHasFile] = useState(false);
   const [over, setOver] = useState(false);
   const clear = () => { setPhase("upload"); if (fileRef.current) fileRef.current.value = ""; setHasFile(false); setProblems(null); setWarnings([]); setCard(null); setCards([]); };
-  const real = live && !demo; // real emails: the host must see the file summary and confirm once
+  const real = live; // owner decision 2026-12-12: no Demo option in the UI; a live server always runs live // the host must see the file summary and confirm once
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -62,8 +61,7 @@ export default function UploadForm({ live }: { live: boolean }) {
       <p className="small mute" style={{ margin: "8px 0 0" }}>Drag the file here, or choose it. Excel (.xlsx) with the sheets Guests and Event.</p></div>
       {(hasFile || problems || card) && <p style={{ margin: "6px 0 0" }}><button type="button" className="sec" onClick={clear} data-testid="remove-file">Remove file and start over</button></p>}
       <p className="small mute" style={{ margin: 0 }}>Not sure what it looks like? <a href="/BasilBrass_Input_Template.xlsx">Download the template</a>.</p>
-      <label className="inline"><input type="checkbox" name="demo" checked={demo || !live} disabled={!live} onChange={(e) => { setDemo(e.target.checked); setCard(null); setCards([]); setLiveInfo(null); }} /> Demo mode: send no real emails{!live ? " (live email is off on this server, so this is always a demo)" : ""}</label>
-      <p className="small" style={{ margin: "4px 0 0" }}><span className={demo || !live ? "badge dry" : "badge live"} data-testid="upload-mode">{demo || !live ? "DEMO" : "LIVE"}</span> {demo || !live ? "No real email will be sent." : "Real emails will be sent after you confirm."}</p>
+      <p className="small" style={{ margin: "4px 0 0" }}><span className={!live ? "badge dry" : "badge live"} data-testid="upload-mode">{!live ? "DEMO" : "LIVE"}</span> {!live ? "Live email is off on this server, so no real email will be sent." : "Real emails will be sent after you confirm."}</p>
 
       {problems && (
         <div className="banner bad" role="alert"><b>Not accepted.</b>

@@ -94,6 +94,7 @@ GitHub (account: namratha072004, `gh auth login` done); Neon project (DATABASE_U
 6. Live email only: create the Gmail OAuth client and refresh token, set EMAIL_MODE=live.
 
 ## Session handoff
+- 2026-12-12: owner removed the "Demo mode" checkbox from the upload form. A live server always runs live (summary card + one confirmation first); a server with live email off still shows a DEMO badge. The API still accepts demo=on for my test scripts only. See CHANGELOG "Changed (owner decision, 2026-12-12)".
 - 2026-12-11: REVERSED the unique-event-ID block after mentor feedback (automated test failed: leftover test events made every valid sample upload a 422). A repeated event_id is accepted as a separate event and flagged (warning + duplicate_of + board banner); C4 holds again. Same ID twice in one file is still refused. See CHANGELOG "Fixed (mentor feedback ...)".
 - 2026-12-03: added the "Edit guest list" tab (remove guest, add guest/VIP, make/unmake VIP). Not in the case; owner request. Removed guests are do-not-contact; the caterer flow is unchanged (host approves, total read at approval). See CHANGELOG "Added (owner request, 2026-12-03)".
 - Owner decision 2026-12-01: event IDs are unique; a repeated event_id is rejected (conflicts with the older C4 rule; the decision wins per AGENTS.md). Escape hatch for tests only: ALLOW_DUPLICATE_EVENT_ID=true. Production does not set it. To re-run a sample file on production, stop the earlier event (Settings) or change the event_id.

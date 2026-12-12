@@ -31,7 +31,7 @@ test.describe.serial("screens", () => {
   test("S0b mode badge shows; a two-event file is rejected (one file is one event)", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByTestId("upload-mode")).toHaveText("DEMO");
-    await expect(page.getByLabel(/Demo mode/)).toBeChecked();
+    await expect(page.getByLabel(/Demo mode/)).toHaveCount(0);
     await page.getByTestId("event-file").setInputFiles(path.join(SAMPLES, "valid_08_two_events_in_one_file.xlsx"));
     await page.getByTestId("upload-submit").click();
     await expect(page.getByText(/exactly one \(one event per file\)/)).toBeVisible();
@@ -40,7 +40,6 @@ test.describe.serial("screens", () => {
   test("S1 upload: invalid file shows every problem and nothing starts", async ({ page }, info) => {
     await page.goto("/");
     await expect(page.getByTestId("event-file")).toBeVisible();
-    await page.getByLabel(/Demo mode/).check();
     await page.getByTestId("event-file").setInputFiles(path.join(SAMPLES, "invalid_04_one_guest_has_no_email.xlsx"));
     await page.getByTestId("upload-submit").click();
     await expect(page.getByText("Nothing was sent to any guest.").first()).toBeVisible();
@@ -51,7 +50,6 @@ test.describe.serial("screens", () => {
   });
   test("S1 upload: valid file starts the event and opens the board", async ({ page }, info) => {
     await page.goto("/");
-    await page.getByLabel(/Demo mode/).check();
     await page.getByTestId("event-file").setInputFiles(path.join(SAMPLES, "valid_02_dinner_10_guests_2_vips_tight_capacity.xlsx"));
     await page.getByTestId("upload-submit").click();
     await page.waitForURL(/\/e\//); board = new URL(page.url()).pathname;
@@ -113,8 +111,7 @@ test.describe.serial("screens", () => {
     await page.goto("/events"); await expect(page.getByRole("heading", { name: "All events" })).toBeVisible(); await shot(page, "S1-events", info.project.name); await axe(page, "S1-events");
   });
   test("S9 close the window now by hand (confirmation required)", async ({ page }, info) => {
-    await page.goto("/"); await page.getByLabel(/Demo mode/).check();
-    await page.getByTestId("event-file").setInputFiles(path.join(SAMPLES, "valid_03_other_timing_gap20_window60_with_caterer_email.xlsx"));
+    await page.goto("/");    await page.getByTestId("event-file").setInputFiles(path.join(SAMPLES, "valid_03_other_timing_gap20_window60_with_caterer_email.xlsx"));
     await page.getByTestId("upload-submit").click(); await page.waitForURL(/\/e\//);
     const url = new URL(page.url()).pathname;
     await page.goto(`${url}?tab=settings`);
@@ -128,8 +125,7 @@ test.describe.serial("screens", () => {
     await expect(page.getByText("Awaiting approval").first()).toBeVisible();
   });
   test("S10 report page, CSV export, mailbox filter tabs, three-step indicator", async ({ page, request }, info) => {
-    await page.goto("/"); await page.getByLabel(/Demo mode/).check();
-    await expect(page.getByTestId("stepper")).toContainText("Check every row");
+    await page.goto("/");    await expect(page.getByTestId("stepper")).toContainText("Check every row");
     await page.getByTestId("event-file").setInputFiles(path.join(SAMPLES, "invalid_04_one_guest_has_no_email.xlsx"));
     await page.getByTestId("upload-submit").click();
     await expect(page.getByText(/\(column email\)/)).toBeVisible(); await expect(page.locator(".stepper li.error")).toHaveText(/Check every row/);
@@ -157,8 +153,7 @@ test.describe.serial("screens", () => {
     await expect(page.locator("a.strip")).toContainText("Database"); // the status strip is in the header
     await shot(page, "S11-health", info.project.name); await axe(page, "S11-health");
     const j = await (await request.get("/api/health")).json(); expect(j.database.ok).toBe(true); expect(JSON.stringify(j)).not.toMatch(/@/);
-    await page.goto("/"); await page.getByLabel(/Demo mode/).check();
-    await page.getByTestId("event-file").setInputFiles(path.join(SAMPLES, "valid_01_original_template_1_guest.xlsx"));
+    await page.goto("/");    await page.getByTestId("event-file").setInputFiles(path.join(SAMPLES, "valid_01_original_template_1_guest.xlsx"));
     await page.getByTestId("upload-submit").click(); await page.waitForURL(/\/e\//); const url = new URL(page.url()).pathname;
     await page.goto("/events"); await expect(page.getByTestId("events-table")).toBeVisible();
     await expect(page.getByTestId("event-filters").getByRole("link", { name: /^Running/ })).toBeVisible(); await page.getByTestId("event-filters").getByRole("link", { name: /^Closed/ }).click();
@@ -174,8 +169,7 @@ test.describe.serial("screens", () => {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["event_id", "event_name", "venue_capacity", "host_email", "reminder_gap_minutes", "rsvp_window_minutes"], ["EV-XSS", "Hostile names", 5, "host@example.com", 15, 45]]), "Event");
     const buffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
     let dialog = false; page.on("dialog", async (d) => { dialog = true; await d.dismiss(); });
-    await page.goto("/"); await page.getByLabel(/Demo mode/).check();
-    await page.getByTestId("event-file").setInputFiles({ name: "hostile.xlsx", mimeType: "application/octet-stream", buffer });
+    await page.goto("/");    await page.getByTestId("event-file").setInputFiles({ name: "hostile.xlsx", mimeType: "application/octet-stream", buffer });
     await page.getByTestId("upload-submit").click(); await page.waitForURL(/\/e\//); const url = new URL(page.url()).pathname;
     await expect(page.getByText("<img src=x onerror=window.__xss=1>").first()).toBeVisible();
     await page.goto(`${url}/report`); await expect(page.getByText("<img src=x onerror=window.__xss=1>").first()).toBeVisible();
